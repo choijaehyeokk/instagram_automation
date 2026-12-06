@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 W, H, FPS = 1080, 1920, 30
+VERSION = "2"  # 타이밍/효과를 바꾸면 올린다 → 예전 릴스는 다시 만든다
 
 
 def _frame_base(card: Image.Image) -> tuple[Image.Image, Image.Image]:

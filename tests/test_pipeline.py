@@ -182,3 +182,17 @@ def test_reel_timing(tmp_path):
 
     n, _ = imageio_ffmpeg.count_frames_and_secs(str(out))
     assert n == int(1.0 * FPS) + 2 * int(2.5 * FPS)
+
+
+def test_mindset_black_reel_set(A):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("mindset")
+    c = concept_for(acc, sample=True)
+    post = c.reel_set(10)[-1]
+    c.render()
+    assert post.slide_count == 10 and c.style_for(post).merged(**post.extra["style_override"]).layout == "black"
+    z = c.reels_zip([post.id], log=lambda m: None)
+    import zipfile
+
+    assert sorted(zipfile.ZipFile(z).namelist()) == [f"{post.id}_caption.txt", f"{post.id}_reel.mp4"]

@@ -24,6 +24,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("app", help="작업 화면 실행")
     sub.add_parser("accounts", help="계정 목록")
+    r = sub.add_parser("reels", help="배치의 릴스를 새 설정으로 다시 만들고 ZIP으로 묶기 (API 사용 안 함)")
+    r.add_argument("--account", required=True)
+    r.add_argument("--batch", default="", help="배치 폴더 이름 (비우면 가장 최근)")
+    r.add_argument("--ids", default="", help="예: 01,03 (비우면 전체)")
     f = sub.add_parser("fonts", help="카드뉴스용 무료 폰트 내려받기 / 목록")
     f.add_argument("--list", action="store_true", help="목록과 설치 여부만 표시")
     f.add_argument("keys", nargs="*", help="받을 폰트 키 (비우면 전체)")
@@ -68,6 +72,16 @@ def main(argv: list[str] | None = None) -> None:
         elif args.cmd == "accounts":
             for a in acc_mod.list_accounts():
                 print(f"{a.id:16s} {a.name:10s} [{a.concept}] {a.handle}  레퍼런스 {len(a.references())}장")
+        elif args.cmd == "reels":
+            acc = _account(args.account)
+            batches = sorted(acc.batches())
+            if not batches:
+                raise SystemExit("생성된 배치가 없습니다.")
+            b = acc.batches_dir / args.batch if args.batch else batches[-1]
+            c = concept_for(acc, batch_dir=b)
+            ids = [f"{int(x):02d}" for x in args.ids.split(",") if x.strip()] or None
+            out = c.reels_zip(ids)
+            print(f"✓ {b.name} 릴스 {len(ids or c.load())}개 ZIP → {out}")
         elif args.cmd == "fonts":
             from instagen.core import fonts
             from instagen.core.font_catalog import CATALOG

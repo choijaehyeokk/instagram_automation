@@ -60,6 +60,33 @@ class MindsetConcept(Concept):
         self.save(posts)
         return posts
 
+    # ---------- 문장 릴스 (검은 배경 + 한글 문장 N장) ----------
+    def reel_set(self, n: int = 10, theme: str = "") -> list[Post]:
+        """검은 배경에 한글 문장만 들어간 카드 n장을 게시물 1개(표지 + n-1장)로 만든다. 릴스로 바로 쓴다."""
+        from instagen.core.models import Slide
+
+        if self.sample:
+            data = load_json(SAMPLES / "mindset_reel.json")
+        else:
+            from instagen.core.llm import LLM
+
+            self.log(f"문장 릴스 {n}장 작성 중…")
+            data = LLM().json(prompts.REEL_SYSTEM, prompts.REEL_USER.format(
+                n=n, theme=theme or "(자유)", recent="\n".join(f"- {r}" for r in self._recent()[-60:]) or "- (없음)"))
+        lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()][:n]
+        if not lines:
+            raise RuntimeError("문장을 만들지 못했습니다. 다시 시도해 주세요.")
+        posts = self.load()
+        post = Post(id=f"{len(posts) + 1:02d}", concept=self.name, headline=lines[0], caption=data.get("caption", ""),
+                    category="reel", hashtags=data.get("hashtags", []),
+                    extra={"form": "black", "style_override": {"layout": "black"}, "reel_lines": lines,
+                           "theme": theme},
+                    slides=[Slide(title=x) for x in lines[1:]])
+        post.image = ImageAsset(source="placeholder")
+        posts.append(post)
+        self.save(posts)
+        return posts
+
     # ---------- 수동 생성 ----------
     def manual(self, uploads: list[Path], use_upload_as_background: bool = False, note: str = "",
                combine: bool = False, start: int = 1, **_) -> list[Post]:
@@ -147,6 +174,8 @@ class MindsetConcept(Concept):
         return spec
 
     def label_for(self, post: Post) -> str:
+        if post.category == "reel":
+            return "REEL"
         t = BY_KEY.get(post.category)
         return t.label if t else post.category.upper()
 

@@ -399,6 +399,22 @@ with st.sidebar:
                            f"이슈마다 카드뉴스 {acc.options.get('slides', 5)}장 세트를 만듭니다.")
                 auto_label = "📰 오늘의 이슈 카드뉴스 자동생성"
             else:
+                st.markdown("**🎬 문장 릴스 (검은 배경 + 한글 문장)**")
+                st.caption("사진 없이 검은 화면 가운데에 한글 문장만 한 장씩 넘어가는 릴스를 만듭니다.")
+                rc1, rc2 = st.columns([1, 2])
+                reel_n = rc1.number_input("장 수", 3, 20, 10, key="reel_n")
+                reel_theme = rc2.text_input("주제·분위기 (선택)", key="reel_theme", placeholder="예: 혼자 버티는 밤, 증명")
+                if st.button("🎬 문장 릴스 만들기", use_container_width=True, key="reel_make"):
+                    def reel_job(log):
+                        c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "reel"),
+                                        sample=sample, log=log)
+                        posts = c.reel_set(int(reel_n), reel_theme)
+                        c.render()
+                        log("릴스 영상 만드는 중…")
+                        c.make_reel(posts[-1])
+                        ss.batch = c.dir.name
+                    run_job("문장 릴스 만드는 중…", reel_job)
+                st.divider()
                 st.markdown("**Type별 후보 자동생성**")
                 st.caption("Type마다 후보를 만들고, 우측에서 마음에 드는 것을 골라 저장하세요.")
                 auto_label = "🔥 Type별 후보 자동생성"
@@ -427,6 +443,17 @@ with st.sidebar:
                 with st.spinner("저장 중… (릴스 영상은 세트당 10초 정도 걸려요)"):
                     dest = c.export(sel or [p.id for p in c.load()], reels=with_reels)
                 st.success(f"저장 완료: {dest}")
+            st.markdown("**릴스만 따로 받기**")
+            st.caption("이미 만든 카드 PNG로 릴스를 새 설정(표지 1초, 나머지 2.5초, 확대 없음)으로 다시 만듭니다. "
+                       "AI를 다시 호출하지 않아 비용이 들지 않습니다.")
+            if st.button("🎬 릴스 ZIP 만들기", use_container_width=True, key="reels_zip"):
+                c = concept(b)
+                with st.spinner("릴스 만드는 중… (세트당 몇 초)"):
+                    ss["reels_zip_path"] = str(c.reels_zip(sel or None, log=lambda m: None))
+            zp = Path(ss.get("reels_zip_path", ""))
+            if zp.name and zp.exists() and zp.parent == b:
+                st.download_button(f"⬇️ {zp.name}", zp.read_bytes(), file_name=f"{acc.id}_{zp.name}",
+                                   use_container_width=True, key="reels_zip_dl")
         saved = sorted(acc.saved_dir.glob("*/posts.json"), reverse=True) if acc.saved_dir.exists() else []
         if saved:
             st.markdown("**저장된 게시글**")

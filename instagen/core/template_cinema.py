@@ -2,6 +2,7 @@
 
 - cinema: 흑백 사진 한 장 + 화면 가운데 명조체 문장. 명언이면 영어 원문 / 한국어 / 출처 3단.
 - split:  표지를 위·아래 두 장면으로 나누고, 장면마다 문장 한 줄씩 (1줄은 상황, 2줄은 반전).
+- black:  사진 없이 검은 배경 + 가운데 한글 문장. 문장 릴스(10장 안팎)용.
 내용 카드(slides)는 같은 톤으로 한 장에 한 줄씩 이어진다.
 """
 from __future__ import annotations
@@ -95,7 +96,31 @@ def _clean(t: str) -> str:
     return (t or "").replace("*", "").strip()
 
 
+def render_black(text: str, s, out_path: Path, *, brand: str = "") -> Path:
+    """검은 배경 + 화면 정가운데 한글 문장 (따옴표 포함)."""
+    w, h = CANVAS
+    img = Image.new("RGB", CANVAS, _rgb(s.bg_color, (0, 0, 0)) if s.bg_color else (0, 0, 0))
+    accent = _rgb(s.accent, (149, 131, 114))
+    body = _clean(text)
+    if body and not body.startswith(("“", '"')):
+        body = f"“{body}”"
+    f, lines = _fit(body, "serif_title", w - s.margin * 2 - 40, 5, min(s.headline_size, 64), 40)
+    d = ImageDraw.Draw(img)
+    asc, desc = f.getmetrics()
+    lh = int((asc + desc) * 1.5)
+    y = int(h * 0.5 - (lh * (len(lines) - 1) + asc + desc) / 2)
+    for ln in lines:
+        d.text(((w - f.getlength(ln)) / 2, y), ln, font=f, fill=_rgb(s.text_color))
+        y += lh
+    _footer(img, s, brand, accent)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, quality=95)
+    return out_path
+
+
 def render_cover(post, s, out_path: Path, *, brand: str = "", seed: int = 1) -> Path:
+    if s.layout == "black":
+        return render_black(post.headline, s, out_path, brand=brand)
     w, h = CANVAS
     accent = _rgb(s.accent, (149, 131, 114))
     text_c, sub_c = _rgb(s.text_color), _rgb(s.sub_color, (170, 170, 170))
@@ -151,6 +176,8 @@ def render_cover(post, s, out_path: Path, *, brand: str = "", seed: int = 1) -> 
 
 def render_line_slide(post, slide, n: int, s, out_path: Path, *, brand: str = "") -> Path:
     """내용 카드: 사진 한 장 + 가운데 한 줄 (문장이 장마다 이어진다)."""
+    if s.layout == "black":
+        return render_black(slide.title or slide.body, s, out_path, brand=brand)
     w, h = CANVAS
     accent = _rgb(s.accent, (149, 131, 114))
     text_c, sub_c = _rgb(s.text_color), _rgb(s.sub_color, (170, 170, 170))

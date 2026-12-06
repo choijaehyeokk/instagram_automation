@@ -23,6 +23,7 @@ LAYOUTS = {
     "photo_bottom": "사진 꽉 채우기 + 하단 자막 (뉴스형)",
     "cinema": "흑백 사진 + 가운데 명조 문장 (명언형)",
     "split": "위·아래 두 장면 + 한 줄씩 (반전형)",
+    "black": "검은 배경 + 가운데 한글 문장 (문장 릴스)",
     "center": "가운데 문장",
     "bottom": "하단 굵은 문장 + 세로 라인",
     "keyword": "큰 키워드 + 문장",
@@ -117,7 +118,7 @@ def _render_card(post: Post, style: StyleSpec, out_path: Path, *, brand: str = "
     s = style.merged(**(post.extra or {}).get("style_override", {}))
     if s.layout == "news_caption":
         return _render_news_caption(post, s, out_path, brand=brand)
-    if s.layout in ("cinema", "split"):
+    if s.layout in ("cinema", "split", "black"):
         from instagen.core import template_cinema
 
         return template_cinema.render_cover(post, s, out_path, brand=brand, seed=index or 1)
@@ -284,7 +285,7 @@ def _render_slide(post: Post, slide, n: int, style: StyleSpec, out_path: Path, *
     s = style.merged(**(post.extra or {}).get("style_override", {}))
     if s.layout == "news_caption":
         return _render_news_slide(post, slide, n, s, out_path, brand=brand)
-    if s.layout in ("cinema", "split"):
+    if s.layout in ("cinema", "split", "black"):
         from instagen.core import template_cinema
 
         return template_cinema.render_line_slide(post, slide, n, s, out_path, brand=brand)

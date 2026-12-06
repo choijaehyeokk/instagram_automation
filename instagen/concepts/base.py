@@ -137,9 +137,38 @@ class Concept(ABC):
         """카드뉴스 세트 → 릴스용 세로 영상 (1080x1920 mp4)."""
         from instagen.core.reels import make_reel
 
+        from instagen.core.reels import VERSION
+
         if not all(x.exists() for x in self.card_paths(post)):
             self.render_one(post)
-        return make_reel(self.card_paths(post), self.reel_path(post))
+        out = make_reel(self.card_paths(post), self.reel_path(post))
+        out.with_suffix(".ver").write_text(VERSION)
+        return out
+
+    def reel_fresh(self, post: Post) -> bool:
+        """릴스가 지금 카드·현재 릴스 설정으로 만들어졌는지 (아니면 다시 만든다)."""
+        from instagen.core.reels import VERSION
+
+        rp = self.reel_path(post)
+        ver = rp.with_suffix(".ver")
+        cards = [x for x in self.card_paths(post) if x.exists()]
+        return (rp.exists() and ver.exists() and ver.read_text().strip() == VERSION
+                and (not cards or rp.stat().st_mtime >= max(x.stat().st_mtime for x in cards)))
+
+    def reels_zip(self, ids: list[str] | None = None, log=print) -> Path:
+        """배치의 릴스를 (필요하면 다시 만들어) ZIP 하나로. 카드 PNG만 쓰므로 API 비용 없음."""
+        import zipfile
+
+        posts = [p for p in self.load() if not ids or p.id in ids]
+        out = self.dir / f"reels_{self.dir.name}.zip"
+        with zipfile.ZipFile(out, "w") as z:
+            for p in posts:
+                if not self.reel_fresh(p):
+                    log(f"{p.id} 릴스 만드는 중…")
+                    self.make_reel(p)
+                z.write(self.reel_path(p), f"{p.id}_reel.mp4")
+                z.writestr(f"{p.id}_caption.txt", p.full_caption())
+        return out
 
     def export(self, ids: list[str], reels: bool = False) -> Path:
         """고른 게시물을 saved/<배치>/<순서>/1.png ... N.png + caption.txt 로 확정 저장 (카드뉴스 1세트 = 폴더 1개)."""
@@ -160,7 +189,7 @@ class Concept(ABC):
             (sub / "caption.txt").write_text(p.full_caption(), encoding="utf-8")
             if reels:
                 rp = self.reel_path(p)
-                if not rp.exists() or rp.stat().st_mtime < max(x.stat().st_mtime for x in self.card_paths(p)):
+                if not self.reel_fresh(p):
                     self.make_reel(p)
                 shutil.copy(rp, sub / "reel.mp4")
             chosen.append(p)
