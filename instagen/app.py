@@ -446,7 +446,7 @@ with st.sidebar:
                     dest = c.export(sel or [p.id for p in c.load()], reels=with_reels)
                 st.success(f"저장 완료: {dest}")
             st.markdown("**릴스만 따로 받기**")
-            st.caption("이미 만든 카드 PNG로 릴스를 새 설정(표지 1초, 나머지 2.5초, 확대 없음)으로 다시 만듭니다. "
+            st.caption("이미 만든 카드 PNG로 릴스를 새 설정(표지 2초, 나머지 4초, 확대 없음)으로 다시 만듭니다. "
                        "AI를 다시 호출하지 않아 비용이 들지 않습니다.")
             if st.button("🎬 릴스 ZIP 만들기", use_container_width=True, key="reels_zip"):
                 c = concept(b)

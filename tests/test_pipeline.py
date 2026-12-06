@@ -181,7 +181,7 @@ def test_reel_timing(tmp_path):
     import imageio_ffmpeg
 
     n, _ = imageio_ffmpeg.count_frames_and_secs(str(out))
-    assert n == int(1.0 * FPS) + 2 * int(2.5 * FPS)
+    assert n == int(2.0 * FPS) + 2 * int(4.0 * FPS)
 
 
 def test_mindset_black_reel_set(A):

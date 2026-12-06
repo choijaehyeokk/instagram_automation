@@ -1,7 +1,7 @@
 """카드뉴스 세트 → 릴스용 세로 영상 (1080x1920, 30fps, H.264 mp4, 무음).
 
 각 카드를 9:16 화면 가운데에 고정해 놓고(위아래는 같은 카드를 흐리게 채움), 확대 없이
-표지 1초 → 나머지 카드 2.5초씩 보여준다. 카드가 1장이면 그 한 장을 6초. 카드 사이는 짧은 크로스페이드. 음악은 인스타그램 앱에서 릴스 올릴 때 추가하면 된다.
+표지 2초 → 나머지 카드 4초씩 보여준다. 카드가 1장이면 그 한 장을 6초. 카드 사이는 짧은 크로스페이드. 음악은 인스타그램 앱에서 릴스 올릴 때 추가하면 된다.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "2"  # 타이밍/효과를 바꾸면 올린다 → 예전 릴스는 다시 만든다
+VERSION = "3"  # 타이밍/효과를 바꾸면 올린다 → 예전 릴스는 다시 만든다
 
 
 def _frame_base(card: Image.Image) -> tuple[Image.Image, Image.Image]:
@@ -39,7 +39,7 @@ def _render(bg: Image.Image, fit: Image.Image, t: float, zoom: float) -> Image.I
     return frame
 
 
-def make_reel(cards: list[Path], out: Path, *, cover_sec: float = 1.0, slide_sec: float = 2.5,
+def make_reel(cards: list[Path], out: Path, *, cover_sec: float = 2.0, slide_sec: float = 4.0,
               fade_sec: float = 0.2, zoom: float = 0.0, single_sec: float = 6.0) -> Path:
     import imageio_ffmpeg
 
