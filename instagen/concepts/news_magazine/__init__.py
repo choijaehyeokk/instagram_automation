@@ -33,28 +33,42 @@ class NewsMagazineConcept(Concept):
     description = "오늘의 대한민국 10대 이슈 매거진 (실사진 + 요약 자막 + 두괄식 본문)"
 
     # ---------- 자동 생성 ----------
-    def auto(self, count: int | None = None, web_search: bool | None = None, **_) -> list[Post]:
+    def auto(self, count: int | None = None, web_search: bool | None = None,
+             categories: list[str] | None = None, **_) -> list[Post]:
         o = self.account.options
-        issues = self.collect(count or o.get("count", 10))
+        cats = o.get("categories", []) if categories is None else categories
+        issues = self.collect(count or o.get("count", 10), categories=cats)
         return self.write(issues, o.get("web_search", True) if web_search is None else web_search)
 
-    def collect(self, count: int = 10, **_) -> list[dict]:
-        """실행한 날짜(KST)에 발행된 기사만 모아 주요 이슈를 고른다."""
+    def collect(self, count: int = 10, categories: list[str] | None = None, **_) -> list[dict]:
+        """실행한 날짜(KST)에 발행된 기사만 모아 주요 이슈를 고른다. categories를 주면 그 분야에서만."""
+        cats = collector.normalize(categories)
         if self.sample:
             issues = load_json(SAMPLES / "news_issues.json")["issues"]
+            if cats:
+                issues = [i for i in issues if i.get("category") in cats] or issues
         else:
             from instagen.core.llm import LLM
 
-            items, failed = collector.collect(date=today_kst())
+            items, failed = collector.collect(date=today_kst(), categories=cats)
             if failed:
                 self.log(f"수집 실패한 피드: {', '.join(failed)}")
             if len(items) < count:
                 raise RuntimeError(f"오늘({today_kst()}) 발행된 기사가 {len(items)}건뿐입니다. "
                                    "이른 시간이면 조금 뒤에 다시 실행하거나, 네트워크/피드를 확인하세요.")
-            self.log(f"{today_kst()} 발행 기사 {len(items)}건 수집 → 주요 이슈 {count}개 선정 중…")
-            lines = "\n".join(f"[{it['id']}] ({it['publisher']}) {it['title']} | {it['summary'][:120]}" for it in items)
+            scope = "·".join(cats) if cats else "전체"
+            self.log(f"{today_kst()} 발행 기사 {len(items)}건 수집 ({scope}) → 이슈 {count}개 선정 중…")
+            items.sort(key=lambda it: -it.get("coverage", 1))
+            lines = "\n".join(
+                f"[{it['id']}] ({it['publisher']}{', ' + it['category'] if it.get('category') else ''}"
+                f"{', 보도 ' + str(it['coverage']) + '곳' if it.get('coverage', 1) > 1 else ''}) "
+                f"{it['title']} | {it['summary'][:120]}" for it in items[:400])
+            scope_rule = (f"선택 분야: {', '.join(cats)}. 이 분야에 해당하는 이슈만 고르고, category는 이 중 하나로 적는다. "
+                          "분야별 개수는 맞추지 말고 이슈도(여러 매체 보도, 파급력) 순으로 고른다."
+                          if cats else "분야: 전체. 분야와 관계없이 오늘 가장 이슈도가 높은 순서로 고른다. "
+                          f"category는 다음 중 하나: {', '.join(collector.CATEGORIES)}.")
             result = LLM().json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
-                date=today_kst(), count=len(items), items=lines, n=count))
+                date=today_kst(), count=len(items), items=lines, n=count, scope=scope_rule))
             by_id = {it["id"]: it for it in items}
             issues = []
             for iss in result["issues"][:count]:
@@ -69,6 +83,8 @@ class NewsMagazineConcept(Concept):
     def write(self, issues: list[dict], web_search: bool = True) -> list[Post]:
         if self.sample:
             posts, _ = load_posts(SAMPLES / "news_posts.json")
+            cats = {i.get("category") for i in issues}
+            posts = [p for p in posts if p.category in cats] or posts
         else:
             from instagen.core.llm import LLM
 

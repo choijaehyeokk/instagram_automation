@@ -82,7 +82,7 @@ def default_style(concept: str) -> dict[str, Any]:
 
 def default_options(concept: str) -> dict[str, Any]:
     if concept == "news":
-        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False}
+        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False, "categories": []}
     return {"per_type": 3, "pick": 5, "types": [], "vary_layout": True, "slides": 1, "language": "한국어"}
 
 

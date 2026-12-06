@@ -21,6 +21,7 @@ import streamlit as st  # noqa: E402
 from instagen import accounts as A  # noqa: E402
 from instagen.concepts import concept_for  # noqa: E402
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES  # noqa: E402
+from instagen.concepts.news_magazine.collector import CATEGORIES as _CATS  # noqa: E402
 from instagen.core.images.local import EXTS  # noqa: E402
 from instagen.core.llm import LLMError  # noqa: E402
 from instagen.core.models import ImageAsset, Post, Slide  # noqa: E402
@@ -41,6 +42,7 @@ st.markdown(
 ss = st.session_state
 IMG_TYPES = [e.strip(".") for e in EXTS]
 LANGS = ["한국어", "English", "日本語"]
+NEWS_CATS = ["시사"] + _CATS
 THEMES = ["#0F172A", "#000000", "#1E3A8A", "#14532D", "#7F1D1D", "#312E81", "#FFFFFF", "#F5E6C8"]
 
 
@@ -91,6 +93,20 @@ def concept(batch: Path | None = None, log=None):
 
 def sel_key(batch: Path) -> str:
     return f"sel::{acc.id}::{batch.name}"
+
+
+def select_all(batch: Path, on: bool) -> None:
+    """배치의 모든 세트를 선택 / 해제 (버튼 콜백). 카드 체크박스 상태도 같이 맞춘다."""
+    ids = [p.id for p in concept(batch).load()] if on else []
+    ss[sel_key(batch)] = ids
+    for pid in [p.id for p in concept(batch).load()]:
+        ss[f"chk_{batch.name}_{pid}"] = on
+
+
+def select_buttons(batch: Path, prefix: str) -> None:
+    c1, c2 = st.columns(2)
+    c1.button("☑️ 전체 선택", key=f"{prefix}_all", on_click=select_all, args=(batch, True), use_container_width=True)
+    c2.button("선택 해제", key=f"{prefix}_none", on_click=select_all, args=(batch, False), use_container_width=True)
 
 
 def run_job(label: str, fn) -> None:
@@ -359,8 +375,28 @@ with st.sidebar:
             st.divider()
             if acc.concept == "news":
                 st.markdown("**오늘의 뉴스 자동생성**")
-                st.caption(f"오늘 뉴스에서 주요 이슈 {acc.options.get('count', 10)}개를 골라 이슈마다 카드뉴스 "
-                           f"{acc.options.get('slides', 5)}장 세트를 만듭니다. 사진은 자유 라이선스 실사진을 찾습니다.")
+                saved_cats = [c for c in acc.options.get("categories", []) if c in NEWS_CATS]
+                ck = f"cats_{acc.id}"
+
+                def _on_cats(ck=ck, prev=saved_cats or ["전체"]):
+                    cur = list(ss.get(ck) or [])
+                    if "전체" in cur and "전체" not in prev:   # 전체를 새로 누르면 다른 분야 해제
+                        cur = ["전체"]
+                    elif "전체" in cur and len(cur) > 1:      # 분야를 누르면 전체 해제
+                        cur = [c for c in cur if c != "전체"]
+                    ss[ck] = cur or ["전체"]
+                    a = A.load(acc.id)
+                    a.options["categories"] = [c for c in ss[ck] if c != "전체"]
+                    a.save()
+
+                if ck not in ss:
+                    ss[ck] = saved_cats or ["전체"]
+                st.pills("뉴스 분야 (여러 개 선택 가능)", ["전체"] + NEWS_CATS, selection_mode="multi",
+                         key=ck, on_change=_on_cats)
+                chosen = [c for c in ss[ck] if c != "전체"]
+                scope = "·".join(chosen) if chosen else "전체 분야"
+                st.caption(f"오늘 발행된 기사 중 {scope}에서 이슈도가 높은 {acc.options.get('count', 10)}개를 골라 "
+                           f"이슈마다 카드뉴스 {acc.options.get('slides', 5)}장 세트를 만듭니다.")
                 auto_label = "📰 오늘의 이슈 카드뉴스 자동생성"
             else:
                 st.markdown("**Type별 후보 자동생성**")
@@ -382,6 +418,7 @@ with st.sidebar:
         else:
             sel = list(ss.get(sel_key(b), []))
             st.markdown(f"현재 배치 `{b.name}` 에서 **{len(sel)}개** 선택")
+            select_buttons(b, "save")
             st.caption("우측에서 '선택'한 순서대로 저장됩니다. 고르지 않으면 전체 저장. 카드뉴스 1세트 = 폴더 1개 "
                        "(1.png … N.png + caption.txt + reel.mp4)")
             with_reels = st.checkbox("🎬 릴스 영상(1080×1920 mp4)도 함께 저장", value=True)
@@ -560,7 +597,10 @@ if not posts:
     st.stop()
 
 sel_now = list(ss[key])
-st.caption(f"{len(posts)}세트 · 선택 {len(sel_now)}개 — 카드를 고르고 좌측 💾 저장 탭에서 저장하세요.")
+hc1, hc2 = st.columns([3, 2])
+hc1.caption(f"{len(posts)}세트 · 선택 {len(sel_now)}개 — 카드를 고르고 좌측 💾 저장 탭에서 저장하세요.")
+with hc2:
+    select_buttons(batch, "ws")
 COLS = 3
 for row in range(0, len(posts), COLS):
     cols = st.columns(COLS)
@@ -601,7 +641,10 @@ for row in range(0, len(posts), COLS):
                 with st.spinner("릴스 영상 만드는 중…"):
                     c.make_reel(p)
                 st.rerun()
-            checked = a.checkbox("선택", value=p.id in sel_now, key=f"chk_{batch.name}_{p.id}")
+            ck = f"chk_{batch.name}_{p.id}"
+            if ck not in ss:
+                ss[ck] = p.id in sel_now
+            checked = a.checkbox("선택", key=ck)
             if checked != (p.id in sel_now):
                 ss[key] = sel_now + [p.id] if checked else [x for x in sel_now if x != p.id]
                 st.rerun()

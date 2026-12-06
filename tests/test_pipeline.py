@@ -33,7 +33,7 @@ class FakeLLM:
     def json(self, system, user, **kw):
         FakeLLM.calls.append(system)
         text = user if isinstance(user, str) else " ".join(b.get("text", "") for b in user)
-        if "메인 이슈" in text:
+        if "이슈도 순으로" in text:
             return {"issues": [{"rank": i, "title": f"이슈 {i}", "category": "경제", "why": "", "item_ids": [i]}
                                for i in range(1, 4)]}
         if "Type:" in text:
@@ -56,7 +56,7 @@ def fake(monkeypatch):
     news = importlib.import_module("instagen.concepts.news_magazine")
     items = [{"id": i, "title": f"기사 {i}", "summary": "요약", "url": f"https://x/{i}", "publisher": "언론",
               "feed": "f", "published": ""} for i in range(1, 21)]
-    monkeypatch.setattr(news.collector, "collect", lambda date=None: (items, []))
+    monkeypatch.setattr(news.collector, "collect", lambda date=None, categories=None: (items, []))
     monkeypatch.setattr(news.openverse, "search", lambda q, limit=3: [])
     monkeypatch.setattr(news.stock, "pexels", lambda q, limit=3: [])
     monkeypatch.setattr(news.stock, "unsplash", lambda q, limit=3: [])
@@ -130,7 +130,7 @@ def test_collector_keeps_only_run_date(monkeypatch):
         def raise_for_status(self):
             pass
 
-    monkeypatch.setattr(collector, "FEEDS", [("테스트", "https://feed")])
+    monkeypatch.setattr(collector, "FEEDS", [("테스트", "https://feed", None)])
     monkeypatch.setattr(collector.requests, "get", lambda *a, **k: R())
     items, failed = collector.collect(date="2026-12-06")
     assert [i["title"] for i in items] == ["오늘 기사", "KST 자정 직후"] and not failed
@@ -146,3 +146,39 @@ def test_old_news_style_upgrades_to_trend(tmp_path, monkeypatch):
     up = A.load("old")
     assert up.spec.layout == "trend" and up.style["logo_path"] == "/x/logo.png"
     assert "font_title" in A.load("old").style
+
+
+def test_collector_categories(monkeypatch):
+    from instagen.concepts.news_magazine import collector
+
+    assert collector.normalize(["전체", "정치"]) == []
+    assert collector.normalize(["시사", "경제"]) == ["정치", "사회", "국제", "경제"]
+    called = []
+
+    class R:
+        content = b"<rss><channel></channel></rss>"
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(collector.requests, "get", lambda url, **k: called.append(url) or R())
+    collector.collect(date="2026-12-06", categories=["스포츠"])
+    names = {n for n, u, c in collector.FEEDS if u in called}
+    assert names and all(c in (None, "스포츠") for n, u, c in collector.FEEDS if n in names)
+
+
+def test_reel_timing(tmp_path):
+    from PIL import Image
+
+    from instagen.core.reels import FPS, make_reel
+
+    cards = []
+    for i in range(3):
+        p = tmp_path / f"{i}.png"
+        Image.new("RGB", (1080, 1350), (i * 60, 0, 0)).save(p)
+        cards.append(p)
+    out = make_reel(cards, tmp_path / "r.mp4")
+    import imageio_ffmpeg
+
+    n, _ = imageio_ffmpeg.count_frames_and_secs(str(out))
+    assert n == int(1.0 * FPS) + 2 * int(2.5 * FPS)
