@@ -1,0 +1,26 @@
+{
+  "date": "sample",
+  "issues": [
+    {
+      "rank": 1,
+      "title": "[샘플] 수도권 청년 월세 지원 확대",
+      "category": "사회",
+      "why": "샘플",
+      "items": []
+    },
+    {
+      "rank": 2,
+      "title": "[샘플] 반도체 수출 3개월 연속 증가",
+      "category": "경제",
+      "why": "샘플",
+      "items": []
+    },
+    {
+      "rank": 3,
+      "title": "[샘플] 주 4.5일제 시범 도입 기업 모집",
+      "category": "생활",
+      "why": "샘플",
+      "items": []
+    }
+  ]
+}

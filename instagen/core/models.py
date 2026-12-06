@@ -1,0 +1,87 @@
+"""컨셉 공통 데이터 모델. 생성 단계는 이 모델을 JSON으로 저장하고, 렌더링 단계는 JSON을 읽어 이미지를 만든다."""
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+
+@dataclass
+class ImageAsset:
+    """게시물에 쓰는 이미지와 저작권 정보."""
+
+    path: str = ""            # 로컬 파일 경로 (다운로드 후)
+    url: str = ""             # 원본 URL
+    page_url: str = ""        # 출처 페이지
+    source: str = ""          # wikimedia / pexels / unsplash / local / placeholder
+    license: str = ""         # CC BY-SA 4.0, Pexels License ...
+    author: str = ""
+    query: str = ""           # 검색에 사용한 키워드
+
+    def credit_line(self) -> str:
+        if self.source in ("", "placeholder"):
+            return ""
+        parts = [p for p in (self.author, self.license, _SOURCE_LABEL.get(self.source, self.source)) if p]
+        return "사진: " + " / ".join(parts)
+
+
+_SOURCE_LABEL = {
+    "wikimedia": "Wikimedia Commons",
+    "pexels": "Pexels",
+    "unsplash": "Unsplash",
+    "local": "",
+}
+
+
+@dataclass
+class Post:
+    """하나의 인스타그램 게시물 산출물."""
+
+    id: str
+    concept: str
+    headline: str                       # 이미지에 들어가는 메인 문구(요약 자막 / 명언)
+    caption: str                        # 본문
+    subline: str = ""                   # 이미지 보조 문구
+    category: str = ""                  # 뉴스 분야 or 자기계발 Type
+    hashtags: list[str] = field(default_factory=list)
+    image_query: str = ""               # 이미지 검색 키워드 (영문 권장)
+    image: ImageAsset = field(default_factory=ImageAsset)
+    sources: list[dict[str, str]] = field(default_factory=list)  # 참고 기사 [{title,url,publisher}]
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def full_caption(self) -> str:
+        tags = " ".join(t if t.startswith("#") else f"#{t}" for t in self.hashtags)
+        parts = [self.caption.strip()]
+        credit = self.image.credit_line()
+        if credit:
+            parts.append(credit)
+        if tags:
+            parts.append(tags)
+        return "\n\n".join(parts)
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Post":
+        d = dict(d)
+        d["image"] = ImageAsset(**(d.get("image") or {}))
+        return cls(**d)
+
+
+def save_posts(path: Path, posts: list[Post], meta: dict[str, Any] | None = None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = {"meta": meta or {}, "posts": [asdict(p) for p in posts]}
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def load_posts(path: Path) -> tuple[list[Post], dict[str, Any]]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return [Post.from_dict(p) for p in data["posts"]], data.get("meta", {})
+
+
+def save_json(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))

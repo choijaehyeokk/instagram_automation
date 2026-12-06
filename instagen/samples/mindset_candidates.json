@@ -1,0 +1,139 @@
+{
+  "meta": {
+    "date": "sample"
+  },
+  "posts": [
+    {
+      "id": "01",
+      "concept": "mindset",
+      "headline": "기분이 내킬 때만 하는 건\n취미다.\n매일 하는 게 실력이다.",
+      "subline": "",
+      "caption": "기분이 내킬 때만 하는 건 취미다. 매일 하는 게 실력이다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요할 때 다시 보려면 저장해 두세요.",
+      "category": "discipline",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리"
+      ],
+      "image_query": "",
+      "sources": [],
+      "extra": {
+        "keyword": "규율",
+        "author": "",
+        "layout": "bottom"
+      },
+      "image": {}
+    },
+    {
+      "id": "02",
+      "concept": "mindset",
+      "headline": "통제할 수 없는 일에\n하루를 내주지 마라.",
+      "subline": "오늘 쓸 힘은 정해져 있다",
+      "caption": "통제할 수 없는 일에 하루를 내주지 마라.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요할 때 다시 보려면 저장해 두세요.",
+      "category": "stoic",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리"
+      ],
+      "image_query": "",
+      "sources": [],
+      "extra": {
+        "keyword": "통제",
+        "author": "",
+        "layout": "center"
+      },
+      "image": {}
+    },
+    {
+      "id": "03",
+      "concept": "mindset",
+      "headline": "평범하게 살고 싶다면\n지금처럼 하면 된다.",
+      "subline": "",
+      "caption": "평범하게 살고 싶다면 지금처럼 하면 된다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요할 때 다시 보려면 저장해 두세요.",
+      "category": "ambition",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리"
+      ],
+      "image_query": "",
+      "sources": [],
+      "extra": {
+        "keyword": "WAR",
+        "author": "",
+        "layout": "keyword"
+      },
+      "image": {}
+    },
+    {
+      "id": "04",
+      "concept": "mindset",
+      "headline": "혼자 있는 시간을\n견디는 남자가\n결국 멀리 간다.",
+      "subline": "",
+      "caption": "혼자 있는 시간을 견디는 남자가 결국 멀리 간다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요할 때 다시 보려면 저장해 두세요.",
+      "category": "solitude",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리"
+      ],
+      "image_query": "",
+      "sources": [],
+      "extra": {
+        "keyword": "고독",
+        "author": "",
+        "layout": "center"
+      },
+      "image": {}
+    },
+    {
+      "id": "05",
+      "concept": "mindset",
+      "headline": "무너진 날도\n기록해라.\n그게 다시 일어선 증거가 된다.",
+      "subline": "",
+      "caption": "무너진 날도 기록해라. 그게 다시 일어선 증거가 된다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요할 때 다시 보려면 저장해 두세요.",
+      "category": "resilience",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리"
+      ],
+      "image_query": "",
+      "sources": [],
+      "extra": {
+        "keyword": "다시",
+        "author": "",
+        "layout": "bottom"
+      },
+      "image": {}
+    },
+    {
+      "id": "06",
+      "concept": "mindset",
+      "headline": "아무도 너를\n구하러 오지 않는다.",
+      "subline": "그러니 네가 가라",
+      "caption": "아무도 너를 구하러 오지 않는다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요할 때 다시 보려면 저장해 두세요.",
+      "category": "hard_truth",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리"
+      ],
+      "image_query": "",
+      "sources": [],
+      "extra": {
+        "keyword": "현실",
+        "author": "",
+        "layout": "keyword"
+      },
+      "image": {}
+    }
+  ]
+}
