@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -24,6 +25,19 @@ def _rgb(c: str, default=(255, 255, 255)):
         return default
 
 
+_ctx = threading.local()
+
+
+def _sw(fnt) -> int:
+    """text_stroke 단계(0~3) → 글자 크기에 비례한 외곽선 두께 (같은 색으로 칠해 굵어 보이게)."""
+    level = getattr(_ctx, "stroke", 0) or 0
+    return max(0, round(fnt.size * 0.014 * level))
+
+
+def _set_stroke(s) -> None:
+    _ctx.stroke = int(getattr(s, "text_stroke", 0) or 0)
+
+
 def _photo(image: ImageAsset | None, size: tuple[int, int], seed: int, mean: float, focus_y: float = 0.4) -> Image.Image:
     if image and image.path and Path(image.path).exists():
         img = noir(open_cover(image.path, size=size, focus_y=focus_y), target_mean=mean, vignette=0.6, grain=14)
@@ -35,10 +49,11 @@ def _photo(image: ImageAsset | None, size: tuple[int, int], seed: int, mean: flo
 def _shadow_text(img: Image.Image, xy, text: str, fnt, fill, blur: int = 10) -> None:
     """글자 뒤에 부드러운 그림자 (사진이 밝아도 읽히게)."""
     layer = Image.new("L", img.size, 0)
-    ImageDraw.Draw(layer).text(xy, text, font=fnt, fill=200)
+    sw = _sw(fnt)
+    ImageDraw.Draw(layer).text(xy, text, font=fnt, fill=200, stroke_width=sw, stroke_fill=200)
     layer = layer.filter(ImageFilter.GaussianBlur(blur))
     img.paste(Image.new("RGB", img.size, (0, 0, 0)), (0, 0), layer)
-    ImageDraw.Draw(img).text(xy, text, font=fnt, fill=fill)
+    ImageDraw.Draw(img).text(xy, text, font=fnt, fill=fill, stroke_width=sw, stroke_fill=fill)
 
 
 def _centered(img: Image.Image, lines: list[str], fnt, cy: float, fill, gap: float = 1.42, x0: int = 0,
@@ -98,19 +113,21 @@ def _clean(t: str) -> str:
 
 def render_black(text: str, s, out_path: Path, *, brand: str = "") -> Path:
     """검은 배경 + 화면 정가운데 한글 문장 (따옴표 포함)."""
+    _set_stroke(s)
     w, h = CANVAS
     img = Image.new("RGB", CANVAS, _rgb(s.bg_color, (0, 0, 0)) if s.bg_color else (0, 0, 0))
     accent = _rgb(s.accent, (149, 131, 114))
     body = _clean(text)
     if body and not body.startswith(("“", '"')):
         body = f"“{body}”"
-    f, lines = _fit(body, "serif_title", w - s.margin * 2 - 40, 5, min(s.headline_size, 64), 40)
+    f, lines = _fit(body, "serif_title", w - s.margin * 2 - 40, 5, min(s.headline_size, 80), 40)
     d = ImageDraw.Draw(img)
     asc, desc = f.getmetrics()
     lh = int((asc + desc) * 1.5)
     y = int(h * 0.5 - (lh * (len(lines) - 1) + asc + desc) / 2)
     for ln in lines:
-        d.text(((w - f.getlength(ln)) / 2, y), ln, font=f, fill=_rgb(s.text_color))
+        c = _rgb(s.text_color)
+        d.text(((w - f.getlength(ln)) / 2, y), ln, font=f, fill=c, stroke_width=_sw(f), stroke_fill=c)
         y += lh
     _footer(img, s, brand, accent)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +138,7 @@ def render_black(text: str, s, out_path: Path, *, brand: str = "") -> Path:
 def render_cover(post, s, out_path: Path, *, brand: str = "", seed: int = 1) -> Path:
     if s.layout == "black":
         return render_black(post.headline, s, out_path, brand=brand)
+    _set_stroke(s)
     w, h = CANVAS
     accent = _rgb(s.accent, (149, 131, 114))
     text_c, sub_c = _rgb(s.text_color), _rgb(s.sub_color, (170, 170, 170))
@@ -178,6 +196,7 @@ def render_line_slide(post, slide, n: int, s, out_path: Path, *, brand: str = ""
     """내용 카드: 사진 한 장 + 가운데 한 줄 (문장이 장마다 이어진다)."""
     if s.layout == "black":
         return render_black(slide.title or slide.body, s, out_path, brand=brand)
+    _set_stroke(s)
     w, h = CANVAS
     accent = _rgb(s.accent, (149, 131, 114))
     text_c, sub_c = _rgb(s.text_color), _rgb(s.sub_color, (170, 170, 170))

@@ -94,6 +94,8 @@ CATALOG: dict[str, dict] = {
     "yisunshin": {"label": "이순신체 Regular", "category": "붓글씨", "license": "아산시 무료 폰트 (상업 이용 가능)",
                   "weights": {"black": ("YiSunShinRegular.woff",
                                         f"{NOON}/noonfonts_two/master/YiSunShinRegular.woff", None)}},
+    "nanumbrush": {"label": "나눔손글씨 붓", "category": "붓글씨", "weights": {
+        "black": (*_gf("nanumbrushscript", "NanumBrushScript-Regular.ttf"), None)}},
     "eastseadokdo": {"label": "동해독도체 (거친 붓)", "category": "붓글씨", "weights": {
         "black": (*_gf("eastseadokdo", "EastSeaDokdo-Regular.ttf"), None)}},
     "bnwpicture": {"label": "흑백사진체 (거친 질감)", "category": "붓글씨", "weights": {

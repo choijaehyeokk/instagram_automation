@@ -242,6 +242,7 @@ with st.sidebar:
         align = c1.selectbox("정렬", ["left", "center"], index=0 if s.align == "left" else 1,
                              format_func=lambda k: "왼쪽" if k == "left" else "가운데")
         headline_size = st.slider("제목 글자 크기", 44, 120, s.headline_size)
+        text_stroke = st.slider("글자 굵게 보정 (얇은 궁서체·붓글씨를 묵직하게)", 0, 3, int(s.text_stroke))
         c1, c2, c3 = st.columns(3)
         show_category = c1.checkbox("분야 태그", s.show_category)
         show_label = c2.checkbox("영문 라벨", s.show_label)
@@ -261,7 +262,7 @@ with st.sidebar:
                 lp.write_bytes(logo.getvalue())
                 logo_path = str(lp)
             save_style(layout=layout, treatment=treatment, accent=accent, text_color=text_color, sub_color=sub_color,
-                       headline_size=headline_size, overlay=overlay, body_overlay=body_overlay, font_title=font_title, font_body=font_body,
+                       headline_size=headline_size, overlay=overlay, body_overlay=body_overlay, font_title=font_title, font_body=font_body, text_stroke=text_stroke,
                        align=align, show_category=show_category, show_label=show_label, show_index=show_index,
                        show_date=show_date, show_credit=show_credit, show_swipe=show_swipe,
                        bg_mode=bg_mode or s.bg_mode, bg_color=bg_color, logo_pos=logo_pos or s.logo_pos,

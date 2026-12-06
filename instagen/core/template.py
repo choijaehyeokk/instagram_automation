@@ -65,6 +65,7 @@ class StyleSpec:
     line_colors: list[str] = field(default_factory=lambda: ["#FFFFFF", "#FFE500", "#FFFFFF"])  # 자막 줄별 색
     photo_ratio: float = 0.62        # 뉴스 매거진형: 사진이 또렷하게 보이는 위쪽 비율
     notes: str = ""                  # 레퍼런스 분석 요약 (사람이 읽는 메모)
+    text_stroke: int = 0             # 글자 굵게 보정 0~3 (얇은 붓글씨·궁서체를 더 묵직하게)
     copy_tone: str = ""              # 레퍼런스에서 읽은 글 톤 → 글 생성 프롬프트에 사용
     image_subjects: list[str] = field(default_factory=list)  # 레퍼런스에 자주 나오는 사진 소재 (영문)
 
