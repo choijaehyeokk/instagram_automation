@@ -400,18 +400,20 @@ with st.sidebar:
                 auto_label = "📰 오늘의 이슈 카드뉴스 자동생성"
             else:
                 st.markdown("**🎬 문장 릴스 (검은 배경 + 한글 문장)**")
-                st.caption("사진 없이 검은 화면 가운데에 한글 문장만 한 장씩 넘어가는 릴스를 만듭니다.")
+                st.caption("검은 화면 가운데에 한글 문장 하나만 들어간 이미지를 장 수만큼 각각 따로 만들고, "
+                           "이미지마다 릴스 영상(6초)도 하나씩 만듭니다.")
                 rc1, rc2 = st.columns([1, 2])
-                reel_n = rc1.number_input("장 수", 3, 20, 10, key="reel_n")
+                reel_n = rc1.number_input("만들 개수", 1, 30, 10, key="reel_n")
                 reel_theme = rc2.text_input("주제·분위기 (선택)", key="reel_theme", placeholder="예: 혼자 버티는 밤, 증명")
-                if st.button("🎬 문장 릴스 만들기", use_container_width=True, key="reel_make"):
+                if st.button("🎬 문장 이미지·릴스 만들기", use_container_width=True, key="reel_make"):
                     def reel_job(log):
                         c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "reel"),
                                         sample=sample, log=log)
                         posts = c.reel_set(int(reel_n), reel_theme)
                         c.render()
-                        log("릴스 영상 만드는 중…")
-                        c.make_reel(posts[-1])
+                        for p in posts:
+                            log(f"{p.id} 릴스 영상 만드는 중…")
+                            c.make_reel(p)
                         ss.batch = c.dir.name
                     run_job("문장 릴스 만드는 중…", reel_job)
                 st.divider()

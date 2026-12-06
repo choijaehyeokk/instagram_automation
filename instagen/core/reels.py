@@ -1,7 +1,7 @@
 """카드뉴스 세트 → 릴스용 세로 영상 (1080x1920, 30fps, H.264 mp4, 무음).
 
 각 카드를 9:16 화면 가운데에 고정해 놓고(위아래는 같은 카드를 흐리게 채움), 확대 없이
-표지 1초 → 나머지 카드 2.5초씩 보여준다. 카드 사이는 짧은 크로스페이드. 음악은 인스타그램 앱에서 릴스 올릴 때 추가하면 된다.
+표지 1초 → 나머지 카드 2.5초씩 보여준다. 카드가 1장이면 그 한 장을 6초. 카드 사이는 짧은 크로스페이드. 음악은 인스타그램 앱에서 릴스 올릴 때 추가하면 된다.
 """
 from __future__ import annotations
 
@@ -40,13 +40,14 @@ def _render(bg: Image.Image, fit: Image.Image, t: float, zoom: float) -> Image.I
 
 
 def make_reel(cards: list[Path], out: Path, *, cover_sec: float = 1.0, slide_sec: float = 2.5,
-              fade_sec: float = 0.2, zoom: float = 0.0) -> Path:
+              fade_sec: float = 0.2, zoom: float = 0.0, single_sec: float = 6.0) -> Path:
     import imageio_ffmpeg
 
     if not cards:
         raise ValueError("카드가 없습니다.")
     bases = [_frame_base(Image.open(c)) for c in cards]
-    durs = [cover_sec] + [slide_sec] * (len(cards) - 1)
+    # 카드 1장짜리 게시물(문장 릴스 등)은 한 장을 single_sec 동안 보여준다
+    durs = [single_sec] if len(cards) == 1 else [cover_sec] + [slide_sec] * (len(cards) - 1)
     out.parent.mkdir(parents=True, exist_ok=True)
     writer = imageio_ffmpeg.write_frames(str(out), (W, H), fps=FPS, codec="libx264", quality=8,
                                          pix_fmt_out="yuv420p", macro_block_size=8,
