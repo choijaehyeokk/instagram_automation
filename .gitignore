@@ -6,3 +6,5 @@ venv/
 output/
 assets/local/
 .DS_Store
+workspace/
+.streamlit/secrets.toml

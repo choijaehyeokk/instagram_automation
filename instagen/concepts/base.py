@@ -1,44 +1,176 @@
 """컨셉 플러그인 인터페이스.
 
+계정(Account) 하나는 컨셉 하나를 쓴다. 컨셉은 '무엇을 쓸지'(수집·글 작성·이미지 확보)를 담당하고,
+'어떻게 보일지'는 계정의 StyleSpec + core/template.py가 담당한다. (생성 ↔ 렌더링 분리)
+
 새 컨셉 추가 방법:
-  1. instagen/concepts/<이름>/ 폴더를 만들고 Concept를 상속한 클래스를 작성
-  2. generate()는 글/이미지 소재를 만들어 JSON으로 저장 (posts.json)
-  3. render()는 JSON을 읽어 최종 PNG와 캡션 txt를 만든다
-  4. instagen/concepts/__init__.py 의 REGISTRY에 등록
-생성(generate)과 렌더링(render)이 분리되어 있어서, 중간에 posts.json을 직접 고친 뒤 render만 다시 돌릴 수 있다.
+  1. instagen/concepts/<이름>/ 폴더에 Concept를 상속한 클래스를 작성
+     - auto(): 자동 생성 (스스로 소재를 찾아 글/이미지 작성)
+     - manual(uploads): 수동 생성 (작업자가 올린 이미지·캡쳐를 읽어 우리 템플릿으로 재작성)
+  2. instagen/concepts/__init__.py 의 REGISTRY에 등록
+  3. instagen/accounts.py 의 CONCEPTS에 이름 추가
 """
 from __future__ import annotations
 
-import argparse
+import shutil
 from abc import ABC, abstractmethod
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from instagen.core.models import Post
-from instagen.core.storage import run_dir
+from instagen.core.models import Post, load_posts, save_posts
+from instagen.core.storage import today_kst
+from instagen.core.template import StyleSpec, render_card, render_slide
+
+if TYPE_CHECKING:
+    from instagen.accounts import Account
 
 
 class Concept(ABC):
     name: str = ""
     description: str = ""
 
-    def __init__(self, date: str | None = None, sample: bool = False):
-        self.date = date
+    def __init__(self, account: "Account", batch_dir: Path | None = None, sample: bool = False, log=print):
+        self.account = account
         self.sample = sample
-        self.dir: Path = run_dir(self.name, date)
+        self.log = log
+        self.dir: Path = batch_dir or account.new_batch_dir("auto")
 
-    # CLI 확장 (컨셉별 하위 명령 추가)
-    @classmethod
-    def add_arguments(cls, sub: argparse._SubParsersAction) -> None:  # noqa: SLF001
+    # ---------- 생성 ----------
+    @abstractmethod
+    def auto(self, **opts) -> list[Post]:
+        """자동 생성 → posts.json"""
+
+    @abstractmethod
+    def manual(self, uploads: list[Path], use_upload_as_background: bool = False, note: str = "", **opts) -> list[Post]:
+        """수동 생성: 올린 이미지/캡쳐 → 우리 템플릿 게시물 → posts.json"""
+
+    # ---------- 스타일 ----------
+    def style_for(self, post: Post) -> StyleSpec:
+        return self.account.spec
+
+    def label_for(self, post: Post) -> str:
+        return ""
+
+    def copy_tone_hint(self) -> str:
+        """시스템 프롬프트 뒤에 붙는 계정별 지침: 레퍼런스 톤 + 작성 언어 + 카드뉴스 장수."""
+        parts = []
+        tone = self.account.spec.copy_tone.strip()
+        if tone:
+            parts.append(f"[이 계정의 글 스타일 예시/톤 — 이 구성과 말투를 최대한 따라서]\n{tone}")
+        lang = self.account.options.get("language", "한국어")
+        if lang and lang != "한국어":
+            parts.append(f"[작성 언어] 이미지 속 문장, 슬라이드, 본문, 해시태그를 모두 {lang}로 작성한다. "
+                         "(지침이 한국어로 쓰여 있어도 결과물은 이 언어로)")
+        n = int(self.account.options.get("slides", 1))
+        if n > 1:
+            parts.append(
+                f"[카드뉴스 구성] 이 게시물은 카드뉴스 {n}장 세트다. 1장은 표지(headline/subline), "
+                f"그 뒤 내용 카드 {n - 1}장을 JSON의 \"slides\" 배열로 함께 출력한다.\n"
+                "각 카드: {\"title\": \"카드 제목 8~22자\", \"body\": \"카드 내용 60~150자, 2~4문장\", "
+                "\"image_query\": \"이 카드 배경 사진 영어 검색어\"}\n"
+                "표지는 3초 안에 눈길을 끄는 후킹 문장, 내용 카드는 한 장에 한 포인트씩 흐름 있게, "
+                "마지막 카드는 핵심 정리 또는 생각해볼 질문. 캡션 본문은 카드 내용을 확장해 설명한다."
+            )
+        return ("\n\n" + "\n\n".join(parts)) if parts else ""
+
+    def slides_from(self, data: dict) -> list:
+        from instagen.core.models import Slide
+
+        limit = max(0, int(self.account.options.get("slides", 1)) - 1)
+        out = []
+        for x in data.get("slides") or []:
+            if isinstance(x, dict) and (x.get("title") or x.get("body")):
+                out.append(Slide(title=str(x.get("title", "")), body=str(x.get("body", "")),
+                                 image_query=str(x.get("image_query", ""))))
+        return out[:limit]
+
+    def topic(self, topic: str, note: str = "", **opts) -> list[Post]:
+        """주제 하나로 카드뉴스 1세트 생성."""
+        raise NotImplementedError
+
+    # ---------- 저장 / 렌더링 ----------
+    @property
+    def posts_path(self) -> Path:
+        return self.dir / "posts.json"
+
+    def load(self) -> list[Post]:
+        return load_posts(self.posts_path)[0] if self.posts_path.exists() else []
+
+    def save(self, posts: list[Post]) -> None:
+        save_posts(self.posts_path, posts, {"date": today_kst(), "concept": self.name, "account": self.account.id})
+
+    def card_path(self, post: Post, n: int = 1) -> Path:
+        """n=1 표지, n>=2 내용 카드"""
+        return self.dir / "cards" / (f"{post.id}.png" if n == 1 else f"{post.id}_{n}.png")
+
+    def card_paths(self, post: Post) -> list[Path]:
+        return [self.card_path(post, n) for n in range(1, post.slide_count + 1)]
+
+    def render_one(self, post: Post, index: int = 0, total: int = 0) -> Path:
+        style = self.style_for(post)
+        out = render_card(post, style, self.card_path(post), brand=self.account.handle,
+                          index=index, total=total, date=today_kst(), label=self.label_for(post))
+        for n, slide in enumerate(post.slides, 2):
+            render_slide(post, slide, n, style, self.card_path(post, n), brand=self.account.handle)
+        for old in (self.dir / "cards").glob(f"{post.id}_*.png"):  # 슬라이드 수가 줄었으면 정리
+            try:
+                if int(old.stem.split("_")[-1]) > post.slide_count:
+                    old.unlink()
+            except ValueError:
+                pass
+        (self.dir / "cards" / f"{post.id}_caption.txt").write_text(post.full_caption(), encoding="utf-8")
+        return out
+
+    def render(self, only: set[str] | None = None, **_) -> list[Path]:
+        posts = self.load()
+        outs = []
+        for i, p in enumerate(posts, 1):
+            if only and p.id not in only:
+                continue
+            outs.append(self.render_one(p, i, len(posts)))
+        return outs
+
+    def reel_path(self, post: Post) -> Path:
+        return self.dir / "cards" / f"{post.id}_reel.mp4"
+
+    def make_reel(self, post: Post) -> Path:
+        """카드뉴스 세트 → 릴스용 세로 영상 (1080x1920 mp4)."""
+        from instagen.core.reels import make_reel
+
+        if not all(x.exists() for x in self.card_paths(post)):
+            self.render_one(post)
+        return make_reel(self.card_paths(post), self.reel_path(post))
+
+    def export(self, ids: list[str], reels: bool = False) -> Path:
+        """고른 게시물을 saved/<배치>/<순서>/1.png ... N.png + caption.txt 로 확정 저장 (카드뉴스 1세트 = 폴더 1개)."""
+        posts = {p.id: p for p in self.load()}
+        dest = self.account.saved_dir / self.dir.name
+        if dest.exists():
+            shutil.rmtree(dest)
+        dest.mkdir(parents=True)
+        chosen = []
+        for order, pid in enumerate(ids, 1):
+            p = posts[pid]
+            if not all(x.exists() for x in self.card_paths(p)):
+                self.render_one(p)
+            sub = dest / f"{order:02d}"
+            sub.mkdir()
+            for n, src in enumerate(self.card_paths(p), 1):
+                shutil.copy(src, sub / f"{n}.png")
+            (sub / "caption.txt").write_text(p.full_caption(), encoding="utf-8")
+            if reels:
+                rp = self.reel_path(p)
+                if not rp.exists() or rp.stat().st_mtime < max(x.stat().st_mtime for x in self.card_paths(p)):
+                    self.make_reel(p)
+                shutil.copy(rp, sub / "reel.mp4")
+            chosen.append(p)
+        save_posts(dest / "posts.json", chosen, {"account": self.account.id, "batch": self.dir.name})
+        self.after_export(chosen)
+        return dest
+
+    def after_export(self, posts: list[Post]) -> None:
         pass
 
-    @abstractmethod
-    def generate(self, **opts) -> list[Post]:
-        """소재 수집 + 글 작성 + 이미지 확보 → posts.json 저장"""
-
-    @abstractmethod
-    def render(self, **opts) -> list[Path]:
-        """posts.json → PNG + 캡션 텍스트"""
-
     def run(self, **opts) -> list[Path]:
-        self.generate(**opts)
-        return self.render(**opts)
+        self.auto(**opts)
+        return self.render()

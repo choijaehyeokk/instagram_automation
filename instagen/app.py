@@ -1,0 +1,570 @@
+"""카드뉴스 스튜디오 (Streamlit).  실행: python -m instagen app
+
+좌측: 작업 탭 (설정 · 레퍼런스 · 생성 · 저장)
+우측: Workspace (카드뉴스 세트별 슬라이드 보기 · 캡션 복사 · 편집 · PNG/ZIP)
+"""
+from __future__ import annotations
+
+import io
+import os
+import shutil
+import sys
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import streamlit as st  # noqa: E402
+
+from instagen import accounts as A  # noqa: E402
+from instagen.concepts import concept_for  # noqa: E402
+from instagen.concepts.mindset.post_types import BY_KEY, TYPES  # noqa: E402
+from instagen.core.images.local import EXTS  # noqa: E402
+from instagen.core.llm import LLMError  # noqa: E402
+from instagen.core.models import ImageAsset, Post, Slide  # noqa: E402
+from instagen.core.template import LAYOUTS, TREATMENTS  # noqa: E402
+
+st.set_page_config(page_title="카드뉴스 스튜디오", page_icon="📰", layout="wide")
+st.markdown(
+    """<style>
+    section[data-testid="stSidebar"] {min-width: 430px; max-width: 520px;}
+    div[data-testid="stImage"] img {border-radius: 10px;}
+    .block-container {padding-top: 2rem;}
+    </style>""",
+    unsafe_allow_html=True,
+)
+
+ss = st.session_state
+IMG_TYPES = [e.strip(".") for e in EXTS]
+LANGS = ["한국어", "English", "日本語"]
+THEMES = ["#0F172A", "#000000", "#1E3A8A", "#14532D", "#7F1D1D", "#312E81", "#FFFFFF", "#F5E6C8"]
+
+
+def has_api_credentials() -> bool:
+    return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")
+                or Path.home().joinpath(".config", "anthropic").exists())
+
+
+# ------------------------------------------------------------------ 계정 / 배치
+accounts = A.list_accounts()
+ids = [a.id for a in accounts]
+if ss.get("account_id") not in ids:
+    ss.account_id = ids[0]
+acc = A.load(ss.account_id)
+
+
+def current_batch() -> Path | None:
+    bl = acc.batches()
+    if not bl:
+        return None
+    names = [b.name for b in bl]
+    if ss.get("batch") not in names:
+        ss.batch = names[0]
+    return acc.batches_dir / ss.batch
+
+
+def concept(batch: Path | None = None, log=None):
+    return concept_for(acc, batch_dir=batch or current_batch(), log=log or (lambda m: None))
+
+
+def sel_key(batch: Path) -> str:
+    return f"sel::{acc.id}::{batch.name}"
+
+
+def run_job(label: str, fn) -> None:
+    """생성 작업 실행 + 진행 로그 표시."""
+    with st.status(label, expanded=True) as status:
+        try:
+            fn(status.write)
+            status.update(label="완료", state="complete")
+        except (LLMError, RuntimeError, NotImplementedError) as e:
+            status.update(label="실패", state="error")
+            st.error(str(e))
+            return
+    st.rerun()
+
+
+def zip_bytes(files: list[tuple[Path, str]]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for f, name in files:
+            if f.exists():
+                z.write(f, name)
+    return buf.getvalue()
+
+
+def save_style(**changes) -> None:
+    acc.style = acc.spec.merged(**changes).to_dict()
+    for k, v in changes.items():  # merged()는 빈 값을 무시하므로 직접 반영
+        acc.style[k] = v
+    acc.save()
+
+
+# ================================================================== 좌측 작업 패널
+with st.sidebar:
+    st.markdown("### 📰 카드뉴스 스튜디오")
+    labels = {a.id: f"{a.name}  ·  {A.CONCEPTS[a.concept]}" for a in accounts}
+    st.selectbox("계정", ids, key="account_id", format_func=lambda i: labels[i])
+    if not has_api_credentials():
+        st.warning("Claude API 키가 없습니다. `.env`에 ANTHROPIC_API_KEY를 넣어야 AI 생성·분석이 동작합니다. "
+                   "(샘플 모드는 키 없이 가능)")
+
+    t_set, t_ref, t_gen, t_save = st.tabs(["⚙️ 설정", "🖼 레퍼런스", "✨ 생성", "💾 저장"])
+
+    # -------------------------------------------------- 설정
+    with t_set:
+        s = acc.spec
+        o = dict(acc.options)
+
+        st.markdown("**작성 언어**")
+        lang = st.selectbox("Target Language", LANGS, index=LANGS.index(o.get("language", "한국어"))
+                            if o.get("language", "한국어") in LANGS else 0, label_visibility="collapsed")
+        st.caption("AI가 제목과 본문을 이 언어로 작성합니다.")
+
+        st.markdown("**카드뉴스 구성**")
+        slides = st.slider("카드 장수 (표지 포함)", 1, 10, int(o.get("slides", 5)),
+                           help="1장이면 이미지 한 장짜리 게시물")
+        if acc.concept == "news":
+            o["count"] = st.number_input("자동생성 시 이슈 수", 1, 20, int(o.get("count", 10)))
+            o["web_search"] = st.checkbox("웹 검색으로 사실 확인", bool(o.get("web_search", True)))
+        else:
+            o["per_type"] = st.number_input("Type당 후보 수", 1, 10, int(o.get("per_type", 3)))
+            o["pick"] = st.number_input("하루 올릴 개수", 1, 20, int(o.get("pick", 5)))
+            o["types"] = st.multiselect("사용할 Type (비우면 전체)", [t.key for t in TYPES],
+                                        default=[t for t in o.get("types", []) if t in BY_KEY],
+                                        format_func=lambda k: f"{BY_KEY[k].name} ({BY_KEY[k].label})")
+            o["vary_layout"] = st.checkbox("Type마다 레이아웃 다르게", bool(o.get("vary_layout", True)))
+
+        st.markdown("**로고 설정**")
+        name = st.text_input("계정 이름", acc.name)
+        handle = st.text_input("로고 대신 표시할 계정명", acc.handle)
+        logo = st.file_uploader("로고 변경 (PNG 권장)", type=IMG_TYPES, key=f"logo_{acc.id}")
+        if s.logo_path and Path(s.logo_path).exists():
+            c1, c2 = st.columns([3, 1])
+            c1.image(s.logo_path, width=120)
+            if c2.button("제거", key="logo_rm"):
+                save_style(logo_path="")
+                st.rerun()
+        logo_pos = st.segmented_control("로고 위치", ["left", "center", "right"], default=s.logo_pos,
+                                        format_func=lambda k: {"left": "왼쪽", "center": "중간", "right": "오른쪽"}[k])
+
+        st.markdown("**스타일 샘플 (작성 예시)**")
+        copy_tone = st.text_area("스타일 샘플", s.copy_tone, height=110, label_visibility="collapsed",
+                                 placeholder="[제목] 가고 싶은 여행지 [본문] 여기 진짜 대박이에요… (이모지 활용)")
+        st.caption("샘플 양식을 넣으면 AI가 제목과 본문 구성을 따라 씁니다.")
+
+        st.markdown("**배경 모드 및 스타일**")
+        bg_mode = st.segmented_control("배경", ["photo", "solid"], default=s.bg_mode,
+                                       format_func=lambda k: "🖼 키워드 사진" if k == "photo" else "🎨 단색 배경")
+        overlay = st.slider("배경 어둡기 · 표지", 0.0, 0.8, float(s.overlay), 0.05)
+        body_overlay = st.slider("배경 어둡기 · 내용 카드 (가독성)", 0.0, 0.9, float(s.body_overlay), 0.05)
+        c1, c2 = st.columns(2)
+        bg_color = c1.color_picker("테마/배경색", s.bg_color)
+        theme_pick = c2.selectbox("빠른 선택", ["-"] + THEMES)
+        if theme_pick != "-":
+            bg_color = theme_pick
+        c1, c2, c3 = st.columns(3)
+        accent = c1.color_picker("포인트", s.accent)
+        text_color = c2.color_picker("글자", s.text_color)
+        sub_color = c3.color_picker("보조 글자", s.sub_color)
+        c1, c2 = st.columns(2)
+        layout = c1.selectbox("표지 레이아웃", list(LAYOUTS), index=list(LAYOUTS).index(s.layout),
+                              format_func=lambda k: LAYOUTS[k])
+        treatment = c2.selectbox("사진 처리", list(TREATMENTS), index=list(TREATMENTS).index(s.treatment),
+                                 format_func=lambda k: TREATMENTS[k])
+        c1, c2 = st.columns(2)
+        font_kind = c1.selectbox("글꼴 스타일", ["bold", "serif"], index=0 if s.font != "serif" else 1,
+                                 format_func=lambda k: "고딕 (기본 산세리프)" if k == "bold" else "명조 (세리프)")
+        align = c2.selectbox("정렬", ["left", "center"], index=0 if s.align == "left" else 1,
+                             format_func=lambda k: "왼쪽" if k == "left" else "가운데")
+        headline_size = st.slider("제목 글자 크기", 44, 120, s.headline_size)
+        c1, c2, c3 = st.columns(3)
+        show_category = c1.checkbox("분야 태그", s.show_category)
+        show_label = c2.checkbox("영문 라벨", s.show_label)
+        show_index = c3.checkbox("순번", s.show_index)
+        c1, c2, c3 = st.columns(3)
+        show_date = c1.checkbox("날짜", s.show_date)
+        show_credit = c2.checkbox("사진 출처", s.show_credit)
+        show_swipe = c3.checkbox("Swipe →", s.show_swipe)
+
+        if st.button("💾 설정 저장 + 현재 카드에 적용", type="primary", use_container_width=True):
+            o["language"], o["slides"] = lang, slides
+            acc.name, acc.handle, acc.options = name, handle, o
+            logo_path = s.logo_path
+            if logo is not None:
+                acc.dir.mkdir(parents=True, exist_ok=True)
+                lp = acc.dir / f"logo{Path(logo.name).suffix.lower()}"
+                lp.write_bytes(logo.getvalue())
+                logo_path = str(lp)
+            save_style(layout=layout, treatment=treatment, accent=accent, text_color=text_color, sub_color=sub_color,
+                       headline_size=headline_size, overlay=overlay, body_overlay=body_overlay, font=font_kind,
+                       align=align, show_category=show_category, show_label=show_label, show_index=show_index,
+                       show_date=show_date, show_credit=show_credit, show_swipe=show_swipe,
+                       bg_mode=bg_mode or s.bg_mode, bg_color=bg_color, logo_pos=logo_pos or s.logo_pos,
+                       logo_path=logo_path, copy_tone=copy_tone)
+            b = current_batch()
+            if b:
+                concept(b).render()
+            st.rerun()
+        if st.button("디자인 기본값으로", use_container_width=True):
+            acc.style = A.default_style(acc.concept)
+            acc.save()
+            st.rerun()
+
+        with st.expander("➕ 새 계정 만들기"):
+            with st.form("new_acc", clear_on_submit=True):
+                n_name = st.text_input("계정 이름", placeholder="예: 경제 뉴스")
+                n_concept = st.selectbox("컨셉", list(A.CONCEPTS), format_func=lambda k: A.CONCEPTS[k])
+                n_handle = st.text_input("계정명", placeholder="@my_account")
+                if st.form_submit_button("만들기") and n_name:
+                    ss.account_id = A.create(n_name, n_concept, n_handle).id
+                    st.rerun()
+
+    # -------------------------------------------------- 레퍼런스
+    with t_ref:
+        st.caption("만들고 싶은 느낌의 카드뉴스 캡쳐를 여러 장 등록하고 '분석'을 누르면, 레이아웃·색감·글자 크기·글 톤을 "
+                   "읽어 이 계정의 템플릿과 스타일 샘플에 반영합니다.")
+        ups = st.file_uploader("유사 게시물 캡쳐", type=IMG_TYPES, accept_multiple_files=True, key=f"ref_up_{acc.id}")
+        if ups and st.button("캡쳐 등록", use_container_width=True):
+            acc.ref_dir.mkdir(parents=True, exist_ok=True)
+            for u in ups:
+                (acc.ref_dir / u.name).write_bytes(u.getvalue())
+            st.rerun()
+        refs = acc.references()
+        if refs:
+            cols = st.columns(3)
+            for i, r in enumerate(refs):
+                with cols[i % 3]:
+                    st.image(str(r), use_container_width=True)
+                    if st.button("삭제", key=f"del_ref_{r.name}", use_container_width=True):
+                        r.unlink()
+                        st.rerun()
+            if st.button(f"🔍 {len(refs)}장 분석해서 템플릿에 반영", type="primary", use_container_width=True):
+                from instagen.core.vision import analyze_references
+
+                with st.spinner("레퍼런스 분석 중…"):
+                    try:
+                        spec = analyze_references(refs, acc.concept)
+                        keep = {k: acc.style.get(k) for k in ("logo_path", "logo_pos") if acc.style.get(k)}
+                        acc.style = {**spec.to_dict(), **keep}
+                        acc.save()
+                        b = current_batch()
+                        if b:
+                            concept(b).render()
+                        st.rerun()
+                    except LLMError as e:
+                        st.error(str(e))
+        else:
+            st.info("등록된 캡쳐가 없습니다.")
+        if acc.spec.notes:
+            st.markdown("**최근 분석 결과**")
+            st.markdown(acc.spec.notes)
+            if acc.spec.image_subjects:
+                st.caption("사진 소재: " + ", ".join(acc.spec.image_subjects))
+
+    # -------------------------------------------------- 생성
+    with t_gen:
+        mode = st.segmented_control("방식", ["자동생성", "수동생성"], default="자동생성")
+        if mode == "수동생성":
+            st.caption("기사 캡쳐, 해외 게시물, 사진을 올리면 내용을 파악해 우리 템플릿·톤의 카드뉴스로 새로 씁니다. "
+                       "원문 문장은 그대로 옮기지 않습니다.")
+            files = st.file_uploader("데이터 입력 (여러 장 / 폴더째 드래그 가능)", type=IMG_TYPES,
+                                     accept_multiple_files=True, key=f"man_up_{acc.id}")
+            combine = st.checkbox("올린 이미지를 하나의 카드뉴스로 합치기", value=False,
+                                  help="끄면 이미지 1장 → 카드뉴스 1세트 (1:1 순차 변환)")
+            use_bg = st.checkbox("올린 이미지를 표지 배경으로 사용", value=False,
+                                 help="직접 찍었거나 사용 권한이 있는 사진일 때만 켜세요. 끄면 자유 라이선스 사진을 새로 찾습니다.")
+            note = st.text_area("메모 (선택)", placeholder="예: 숫자 위주로, 30대 직장인 관점으로", key="man_note")
+            if files and st.button("⚡ 1:1 이미지 순차 변환" if not combine else "⚡ 카드뉴스로 변환",
+                                   type="primary", use_container_width=True):
+                batch = acc.new_batch_dir("manual")
+                up_dir = batch / "uploads"
+                up_dir.mkdir(parents=True, exist_ok=True)
+                paths = []
+                for f in files:
+                    (up_dir / f.name).write_bytes(f.getvalue())
+                    paths.append(up_dir / f.name)
+
+                def job(log):
+                    c = concept_for(acc, batch_dir=batch, log=log)
+                    try:
+                        c.manual(paths, use_upload_as_background=use_bg, note=note, combine=combine)
+                    except Exception:
+                        shutil.rmtree(batch, ignore_errors=True)
+                        raise
+                    c.render()
+                    ss.batch = batch.name
+                run_job("이미지 분석 · 카드뉴스 작성 중…", job)
+        else:
+            sample = st.checkbox("샘플 데이터로 (API 없이 디자인만 확인)", value=not has_api_credentials())
+            st.markdown("**카드뉴스 주제 / 키워드**")
+            topic = st.text_area("주제", key="topic", label_visibility="collapsed",
+                                 placeholder="예: 2027년 달라지는 청년 정책 5가지, 직장인 번아웃 신호")
+            topic_note = st.text_input("메모 (선택)", key="topic_note")
+            if st.button("✨ 이 주제로 카드뉴스 만들기", type="primary", use_container_width=True, disabled=not topic):
+                def job(log):
+                    c = concept_for(acc, batch_dir=acc.new_batch_dir("topic"), log=log)
+                    c.topic(topic, note=topic_note)
+                    c.render()
+                    ss.batch = c.dir.name
+                run_job("카드뉴스 작성 중…", job)
+            st.divider()
+            if acc.concept == "news":
+                st.markdown("**오늘의 뉴스 자동생성**")
+                st.caption(f"오늘 뉴스에서 주요 이슈 {acc.options.get('count', 10)}개를 골라 이슈마다 카드뉴스 "
+                           f"{acc.options.get('slides', 5)}장 세트를 만듭니다. 사진은 자유 라이선스 실사진을 찾습니다.")
+                auto_label = "📰 오늘의 이슈 카드뉴스 자동생성"
+            else:
+                st.markdown("**Type별 후보 자동생성**")
+                st.caption("Type마다 후보를 만들고, 우측에서 마음에 드는 것을 골라 저장하세요.")
+                auto_label = "🔥 Type별 후보 자동생성"
+            if st.button(auto_label, use_container_width=True):
+                def job(log):
+                    c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "auto"), sample=sample, log=log)
+                    c.auto()
+                    c.render()
+                    ss.batch = c.dir.name
+                run_job("자동생성 중…", job)
+
+    # -------------------------------------------------- 저장
+    with t_save:
+        b = current_batch()
+        if not b:
+            st.info("아직 생성된 카드뉴스가 없습니다.")
+        else:
+            sel = list(ss.get(sel_key(b), []))
+            st.markdown(f"현재 배치 `{b.name}` 에서 **{len(sel)}개** 선택")
+            st.caption("우측에서 '선택'한 순서대로 저장됩니다. 고르지 않으면 전체 저장. 카드뉴스 1세트 = 폴더 1개 "
+                       "(1.png … N.png + caption.txt + reel.mp4)")
+            with_reels = st.checkbox("🎬 릴스 영상(1080×1920 mp4)도 함께 저장", value=True)
+            if st.button("💾 게시글 저장", type="primary", use_container_width=True):
+                c = concept(b)
+                with st.spinner("저장 중… (릴스 영상은 세트당 10초 정도 걸려요)"):
+                    dest = c.export(sel or [p.id for p in c.load()], reels=with_reels)
+                st.success(f"저장 완료: {dest}")
+        saved = sorted(acc.saved_dir.glob("*/posts.json"), reverse=True) if acc.saved_dir.exists() else []
+        if saved:
+            st.markdown("**저장된 게시글**")
+            for pj in saved[:15]:
+                d = pj.parent
+                files = [(f, str(f.relative_to(d))) for f in sorted(d.rglob("*")) if f.is_file()]
+                st.download_button(f"⬇️ {d.name} ({len(list(d.glob('*/1.png')))}세트)", zip_bytes(files),
+                                   file_name=f"{acc.id}_{d.name}.zip", key=f"dl_{d.name}", use_container_width=True)
+
+
+# ================================================================== 우측 Workspace
+batch = current_batch()
+h1, h2, h3 = st.columns([4, 3, 1.4])
+h1.markdown(f"## {acc.name} Workspace")
+if not batch:
+    st.markdown("<div style='text-align:center;opacity:.5;padding:120px 0;letter-spacing:.4em'>NO ITEMS TO PREVIEW</div>",
+                unsafe_allow_html=True)
+    st.caption("좌측 ✨ 생성 탭에서 주제를 입력하거나, 캡쳐를 올려 시작하세요.")
+    st.stop()
+
+h2.selectbox("배치", [b.name for b in acc.batches()], key="batch", label_visibility="collapsed")
+batch = current_batch()
+c = concept(batch)
+posts = c.load()
+key = sel_key(batch)
+ss.setdefault(key, [])
+all_files = []
+for post in posts:
+    all_files += [(cp, f"{post.id}/{i}.png") for i, cp in enumerate(c.card_paths(post), 1)]
+    all_files.append((batch / "cards" / f"{post.id}_caption.txt", f"{post.id}/caption.txt"))
+h3.download_button("⬇️ 전체 ZIP", zip_bytes(all_files), file_name=f"{acc.id}_{batch.name}.zip",
+                   use_container_width=True)
+
+
+@st.dialog("카드뉴스 편집", width="large")
+def edit_dialog(pid: str) -> None:
+    allp = c.load()
+    idx = next(i for i, p in enumerate(allp) if p.id == pid)
+    p: Post = allp[idx]
+    left, right = st.columns([1, 1.3])
+    with right:
+        st.markdown("**표지 (1장)**")
+        headline = st.text_area("표지 자막 (줄바꿈 = 엔터, *단어* = 포인트 색)", p.headline, height=100)
+        subline = st.text_input("표지 보조 문장", p.subline)
+        if acc.concept == "news":
+            category = st.text_input("분야 태그", p.category)
+            keyword = p.extra.get("keyword", "")
+        else:
+            category = st.selectbox("Type", [t.key for t in TYPES],
+                                    index=[t.key for t in TYPES].index(p.category) if p.category in BY_KEY else 0,
+                                    format_func=lambda k: f"{BY_KEY[k].name} ({BY_KEY[k].label})")
+            keyword = st.text_input("큰 키워드 (키워드 레이아웃)", p.extra.get("keyword", ""))
+        over = dict(p.extra.get("style_override") or {})
+        lay_opts = ["(계정 기본)"] + list(LAYOUTS)
+        lay = st.selectbox("이 게시물만 표지 레이아웃 바꾸기", lay_opts,
+                           index=lay_opts.index(over["layout"]) if over.get("layout") in LAYOUTS else 0,
+                           format_func=lambda k: LAYOUTS.get(k, k))
+        cover_img = st.file_uploader("표지 사진 교체", type=IMG_TYPES, key=f"img_{batch.name}_{pid}")
+        credit = st.text_input("사진 출처 표기", p.image.author if p.image.source == "local" else "",
+                               placeholder="예: 대한민국 정책브리핑 / 직접 촬영")
+        query = st.text_input("표지 사진 검색어 (영어, | 로 여러 개)", p.image_query)
+        research = st.checkbox("이 검색어로 표지 사진 다시 찾기")
+
+        st.markdown("**내용 카드**")
+        new_slides: list[Slide] = []
+        for n, sl in enumerate(p.slides, 2):
+            with st.expander(f"{n}장 · {sl.title[:20]}", expanded=False):
+                t = st.text_input("제목", sl.title, key=f"st_{pid}_{n}")
+                bd = st.text_area("내용", sl.body, key=f"sb_{pid}_{n}", height=110)
+                q = st.text_input("배경 사진 검색어", sl.image_query, key=f"sq_{pid}_{n}")
+                up = st.file_uploader("배경 사진 교체", type=IMG_TYPES, key=f"su_{batch.name}_{pid}_{n}")
+                rm = st.checkbox("이 카드 삭제", key=f"sr_{pid}_{n}")
+                if rm:
+                    continue
+                img = sl.image
+                if up is not None:
+                    d_ = batch / "photos"
+                    d_.mkdir(exist_ok=True)
+                    dest = d_ / f"{pid}_{n}{Path(up.name).suffix.lower() or '.jpg'}"
+                    dest.write_bytes(up.getvalue())
+                    img = ImageAsset(path=str(dest), source="local")
+                elif q != sl.image_query:
+                    img = ImageAsset()  # 검색어가 바뀌면 다시 찾기
+                new_slides.append(Slide(title=t, body=bd, image_query=q, image=img, kind=sl.kind))
+        add = st.checkbox("➕ 빈 내용 카드 추가")
+        caption = st.text_area("본문 캡션", p.caption, height=200)
+        tags = st.text_input("해시태그 (공백으로 구분)", " ".join(p.hashtags))
+    with left:
+        n_total = p.slide_count
+        n = st.segmented_control("미리보기", list(range(1, n_total + 1)), default=1, key=f"pv_{pid}") or 1
+        st.image(str(c.card_path(p, n)), use_container_width=True)
+        if p.extra.get("detected"):
+            st.caption("원본에서 읽은 내용: " + p.extra["detected"])
+        if p.sources:
+            st.caption("참고: " + " · ".join(s_.get("publisher", "") or s_.get("url", "") for s_ in p.sources[:4]))
+        regen_src = p.extra.get("uploads") or []
+        if regen_src or p.extra.get("topic"):
+            if st.button("🤖 AI로 다시 쓰기", use_container_width=True,
+                         help="같은 원본/주제로 글과 카드를 새로 만듭니다 (현재 수정 내용은 사라짐)"):
+                tmp = batch / "_regen"
+                shutil.rmtree(tmp, ignore_errors=True)
+                tmp.mkdir()
+                try:
+                    c2 = concept_for(acc, batch_dir=tmp)
+                    if regen_src:
+                        new = c2.manual([Path(x) for x in regen_src], combine=True,
+                                        use_upload_as_background=p.image.author == "작업자 제공")[0]
+                    else:
+                        new = c2.topic(p.extra["topic"])[0]
+                    # 새로 받은 사진을 이 배치로 옮기고 경로 갱신
+                    (batch / "images").mkdir(exist_ok=True)
+                    for asset in [new.image] + [sl.image for sl in new.slides]:
+                        if asset.path and Path(asset.path).is_relative_to(tmp):
+                            dst = batch / "images" / f"{p.id}_{Path(asset.path).name}"
+                            shutil.move(asset.path, dst)
+                            asset.path = str(dst)
+                    new.id = p.id
+                    allp[idx] = new
+                    c.save(allp)
+                    c.render_one(new, idx + 1, len(allp))
+                except LLMError as e:
+                    st.error(str(e))
+                finally:
+                    shutil.rmtree(tmp, ignore_errors=True)
+                st.rerun()
+
+    if st.button("저장하고 다시 그리기", type="primary", use_container_width=True):
+        p.headline, p.subline, p.caption, p.category = headline.strip(), subline.strip(), caption.strip(), category
+        p.hashtags = [t for t in tags.split() if t]
+        p.extra["keyword"] = keyword
+        if lay in LAYOUTS:
+            over["layout"] = lay
+        else:
+            over.pop("layout", None)
+        p.extra["style_override"] = over
+        if add:
+            new_slides.append(Slide(title="제목", body="내용을 입력하세요."))
+        p.slides = new_slides
+        if cover_img is not None:
+            photo_dir = batch / "photos"
+            photo_dir.mkdir(exist_ok=True)
+            for old in photo_dir.glob(f"{pid}.*"):
+                old.unlink()
+            dest = photo_dir / f"{pid}{Path(cover_img.name).suffix.lower() or '.jpg'}"
+            dest.write_bytes(cover_img.getvalue())
+            p.image = ImageAsset(path=str(dest), source="local", author=credit)
+        elif p.image.source == "local":
+            p.image.author = credit
+        if research and query:
+            p.image_query = query
+            for old in (batch / "photos").glob(f"{pid}.*") if (batch / "photos").exists() else []:
+                old.unlink()
+            p.image = ImageAsset()
+        attach = getattr(c, "attach_photo", None) or getattr(c, "attach_image")
+        if not p.image.path or any(not sl.image.path and sl.image_query for sl in p.slides):
+            keep = p.image if p.image.path else None
+            attach(p)
+            if keep:  # 표지는 유지, 내용 카드만 새로 찾음
+                p.image = keep
+        allp[idx] = p
+        c.save(allp)
+        c.render_one(p, idx + 1, len(allp))
+        st.rerun()
+
+
+if not posts:
+    st.warning("이 배치에는 카드뉴스가 없습니다.")
+    st.stop()
+
+sel_now = list(ss[key])
+st.caption(f"{len(posts)}세트 · 선택 {len(sel_now)}개 — 카드를 고르고 좌측 💾 저장 탭에서 저장하세요.")
+COLS = 3
+for row in range(0, len(posts), COLS):
+    cols = st.columns(COLS)
+    for col, p in zip(cols, posts[row:row + COLS]):
+        with col, st.container(border=True):
+            n_total = p.slide_count
+            n = 1
+            if n_total > 1:
+                n = st.segmented_control("슬라이드", list(range(1, n_total + 1)), default=1,
+                                         key=f"nav_{batch.name}_{p.id}", label_visibility="collapsed") or 1
+            img = c.card_path(p, n)
+            if img.exists():
+                st.image(str(img), use_container_width=True)
+            label = BY_KEY[p.category].name if p.category in BY_KEY else p.category
+            order = f" · ✅ {sel_now.index(p.id) + 1}번" if p.id in sel_now else ""
+            st.markdown(f"**{p.id}** · {label} · {n_total}장{order}")
+
+            srcs = p.extra.get("uploads") or []
+            if srcs:
+                thumbs = st.columns(5)
+                for tcol, sp in zip(thumbs, srcs[:5]):
+                    if Path(sp).exists():
+                        tcol.image(sp, use_container_width=True)
+
+            st.markdown("생성된 본문 (캡션)")
+            st.code(p.full_caption(), language=None, wrap_lines=True, height=160)
+
+            reel = c.reel_path(p)
+            if reel.exists():
+                with st.expander("🎬 릴스 미리보기", expanded=False):
+                    st.video(str(reel))
+                    st.download_button("릴스 mp4 다운로드", reel.read_bytes(), file_name=f"{acc.id}_{p.id}_reel.mp4",
+                                       key=f"rdl_{batch.name}_{p.id}", use_container_width=True)
+            a, b2, r1 = st.columns(3)
+            d1, d2 = st.columns(2)
+            if r1.button("🎬 릴스", key=f"reel_{batch.name}_{p.id}", use_container_width=True,
+                         help="이 카드뉴스로 릴스용 세로 영상(1080×1920)을 만듭니다"):
+                with st.spinner("릴스 영상 만드는 중…"):
+                    c.make_reel(p)
+                st.rerun()
+            checked = a.checkbox("선택", value=p.id in sel_now, key=f"chk_{batch.name}_{p.id}")
+            if checked != (p.id in sel_now):
+                ss[key] = sel_now + [p.id] if checked else [x for x in sel_now if x != p.id]
+                st.rerun()
+            if b2.button("✏️ 편집", key=f"edit_{batch.name}_{p.id}", use_container_width=True):
+                edit_dialog(p.id)
+            if img.exists():
+                d1.download_button("⬇️ 이 카드 PNG", img.read_bytes(), file_name=f"{p.id}_{n}.png",
+                                   key=f"png_{batch.name}_{p.id}_{n}", use_container_width=True)
+            set_files = [(cp, f"{i}.png") for i, cp in enumerate(c.card_paths(p), 1)]
+            set_files.append((batch / "cards" / f"{p.id}_caption.txt", "caption.txt"))
+            d2.download_button("⬇️ 세트 ZIP", zip_bytes(set_files), file_name=f"{acc.id}_{p.id}.zip",
+                               key=f"zip_{batch.name}_{p.id}", use_container_width=True)

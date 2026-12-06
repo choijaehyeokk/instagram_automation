@@ -1,77 +1,148 @@
-"""컨셉 2: 자기계발/마인드셋 계정 (검정 톤 + 흑백 사진).
-
-단계
-  mindset generate --per-type 3   → candidates/ (Type별 후보 이미지 + contact_sheet.png + candidates.json)
-  mindset select 2,5,8,11,14      → final/ (고른 5개를 1~5번으로 정리 + 캡션)
-  mindset render                  → candidates.json을 고친 뒤 후보 이미지만 다시 그리기
-"""
+"""컨셉: 자기계발/마인드셋 계정 (검정 톤 + 흑백 사진). Type별 후보를 만들고 작업자가 하루 5개를 고른다."""
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 from instagen.concepts.base import Concept
 from instagen.concepts.mindset import prompts
-from instagen.concepts.mindset.renderer import render_post
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES
-from instagen.config import ROOT, settings
+from instagen.config import ROOT
 from instagen.core.images import download, stock, wikimedia
 from instagen.core.images.local import pick_from_pool
-from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json, save_posts
-from instagen.core.render import contact_sheet
-from instagen.core.storage import today_kst
+from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
+from instagen.core.template import StyleSpec
 
-HISTORY = ROOT / "output" / "mindset_history.json"
+SAMPLES = ROOT / "instagen" / "samples"
 POOL = ROOT / "assets" / "mindset"
 
 
 class MindsetConcept(Concept):
     name = "mindset"
-    description = "자기계발/마인드셋 계정: Type별 후보 생성 → 5개 선택 → 흑백 카드"
+    description = "자기계발/마인드셋 계정: Type별 후보 생성 → 하루 5개 선택 → 흑백 카드"
 
-    @classmethod
-    def add_arguments(cls, sub) -> None:
-        g = sub.add_parser("generate", help="Type별 후보 생성 + 미리보기 렌더링")
-        g.add_argument("--per-type", type=int, default=3, help="Type당 후보 수 (기본 3)")
-        g.add_argument("--types", type=str, default="", help="쓸 Type만 (예: discipline,stoic). 기본 전체")
-        s = sub.add_parser("select", help="후보 번호 5개를 골라 최종본 만들기")
-        s.add_argument("numbers", type=str, help="예: 2,5,8,11,14")
-        sub.add_parser("render", help="candidates.json 수정 후 후보 이미지 다시 그리기")
-        sub.add_parser("types", help="Type 목록 보기")
+    @property
+    def history_path(self) -> Path:
+        return self.account.dir / "history.json"
 
-    # ---------- 후보 생성 ----------
-    def generate(self, per_type: int = 3, types: str = "", **_) -> list[Post]:
-        chosen = [BY_KEY[k.strip()] for k in types.split(",") if k.strip()] if types else TYPES
-        posts: list[Post] = []
+    # ---------- 자동 생성 ----------
+    def auto(self, per_type: int | None = None, types: list[str] | str | None = None, **_) -> list[Post]:
+        o = self.account.options
+        per_type = per_type or o.get("per_type", 3)
+        types = types if types is not None else o.get("types") or []
+        if isinstance(types, str):
+            types = [t.strip() for t in types.split(",") if t.strip()]
+        chosen = [BY_KEY[k] for k in types if k in BY_KEY] or TYPES
         if self.sample:
-            posts, _ = load_posts(ROOT / "instagen" / "samples" / "mindset_candidates.json")
+            posts, _ = load_posts(SAMPLES / "mindset_candidates.json")
         else:
             from instagen.core.llm import LLM
 
             llm = LLM()
-            recent = _recent_headlines()
+            recent = self._recent()
+            posts = []
             for t in chosen:
-                print(f"  [{t.name}] 후보 {per_type}개 작성 중…")
-                data = llm.json(prompts.SYSTEM, prompts.USER.format(
+                self.log(f"[{t.name}] 후보 {per_type}개 작성 중…")
+                data = llm.json(prompts.SYSTEM + self.copy_tone_hint(), prompts.USER.format(
                     name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords), n=per_type,
                     recent="\n".join(f"- {r}" for r in recent[-60:]) or "- (없음)"))
                 for c in data["candidates"][:per_type]:
-                    posts.append(Post(
-                        id=f"{len(posts) + 1:02d}", concept=self.name, headline=c["headline"],
-                        subline=c.get("subline", ""), caption=c["caption"], category=t.key,
-                        hashtags=c.get("hashtags", []), image_query=c.get("image_query") or t.image_keywords[0],
-                        extra={"keyword": c.get("keyword", ""), "author": c.get("author", ""), "layout": t.layout},
-                    ))
+                    posts.append(self._post_from(f"{len(posts) + 1:02d}", c, t.key))
         for p in posts:
-            self._attach_image(p)
-        save_posts(self.dir / "candidates.json", posts, {"date": self.date or today_kst(), "concept": self.name})
-        self.render()
+            self.attach_image(p)
+        self.save(posts)
         return posts
 
-    def _attach_image(self, post: Post) -> None:
-        """저작권 걱정 없는 이미지: ① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진/AI 생성 이미지)
-        ② Pexels ③ Unsplash ④ Wikimedia Commons ⑤ 어두운 질감 배경."""
-        local = pick_from_pool(POOL / post.category, post.id + post.headline) or pick_from_pool(POOL, post.id + post.headline)
+    # ---------- 수동 생성 ----------
+    def manual(self, uploads: list[Path], use_upload_as_background: bool = False, note: str = "",
+               combine: bool = False, start: int = 1, **_) -> list[Post]:
+        from instagen.core.llm import LLM
+        from instagen.core.vision import image_block
+
+        llm = LLM()
+        posts = []
+        type_list = ", ".join(f"{t.key}({t.name})" for t in TYPES)
+        for i, group in enumerate(([list(uploads)] if combine else [[u] for u in uploads]), start):
+            up = group[0]
+            self.log(f"{i:02d} 이미지 분석 중: {', '.join(g.name for g in group)}")
+            data = llm.json(prompts.SYSTEM + self.copy_tone_hint(), [*map(image_block, group), {"type": "text", "text":
+                            prompts.MANUAL_USER.format(types=type_list, note=note or "(없음)")}])
+            post = self._post_from(f"{i:02d}", data, data.get("type") if data.get("type") in BY_KEY else TYPES[0].key)
+            post.extra.update({"detected": data.get("detected", ""), "uploads": [str(g) for g in group]})
+            if use_upload_as_background:
+                post.image = ImageAsset(path=str(up), source="local", author="작업자 제공")
+            else:
+                self.attach_image(post)
+            posts.append(post)
+        if start > 1:
+            posts = self.load() + posts
+        self.save(posts)
+        return posts
+
+    # ---------- 주제로 1세트 ----------
+    def topic(self, topic: str, note: str = "", **_) -> list[Post]:
+        from instagen.core.llm import LLM
+
+        self.log(f"주제 게시물 작성 중: {topic}")
+        type_list = ", ".join(f"{t.key}({t.name})" for t in TYPES)
+        data = LLM().json(prompts.SYSTEM + self.copy_tone_hint(), prompts.TOPIC_USER.format(
+            topic=topic, note=note or "(없음)", types=type_list))
+        posts = self.load()
+        post = self._post_from(f"{len(posts) + 1:02d}", data, data.get("type") if data.get("type") in BY_KEY else TYPES[0].key)
+        post.extra["topic"] = topic
+        self.attach_image(post)
+        posts.append(post)
+        self.save(posts)
+        return posts
+
+    # ---------- 공통 ----------
+    def _post_from(self, pid: str, c: dict, type_key: str) -> Post:
+        t = BY_KEY[type_key]
+        return Post(id=pid, concept=self.name, headline=c["headline"], subline=c.get("subline", ""),
+                    caption=c["caption"], category=t.key, hashtags=c.get("hashtags", []),
+                    image_query=c.get("image_query") or t.image_keywords[0],
+                    extra={"keyword": c.get("keyword", ""), "author": c.get("author", "")},
+                    slides=self.slides_from(c))
+
+    def style_for(self, post: Post) -> StyleSpec:
+        spec = self.account.spec
+        t = BY_KEY.get(post.category)
+        if t and self.account.options.get("vary_layout", True) and "layout" not in (post.extra.get("style_override") or {}):
+            spec = spec.merged(layout=t.layout)
+        return spec
+
+    def label_for(self, post: Post) -> str:
+        t = BY_KEY.get(post.category)
+        return t.label if t else post.category.upper()
+
+    def attach_image(self, post: Post) -> None:
+        self._attach_cover(post)
+        if self.sample:
+            return
+        for n, sl in enumerate(post.slides, 2):
+            if sl.image.path or not sl.image_query:
+                continue
+            found = self._find(sl.image_query, n)
+            if found:
+                try:
+                    sl.image = download(found, self.dir / "images", f"{post.id}_{n}")
+                except Exception as e:  # noqa: BLE001
+                    self.log(f"다운로드 실패: {e}")
+
+    def _find(self, query: str, salt: int):
+        for search in (stock.pexels, stock.unsplash, wikimedia.search):
+            try:
+                found = search(query, limit=5)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"이미지 검색 실패: {e}")
+                continue
+            if found:
+                return found[salt % len(found)]
+        return None
+
+    def _attach_cover(self, post: Post) -> None:
+        """① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진·AI 이미지) ② Pexels ③ Unsplash ④ Wikimedia ⑤ 질감 배경"""
+        seed = post.id + post.headline
+        local = pick_from_pool(POOL / post.category, seed) or pick_from_pool(POOL, seed)
         if local:
             post.image = local
             return
@@ -82,82 +153,19 @@ class MindsetConcept(Concept):
             try:
                 found = search(post.image_query, limit=5)
             except Exception as e:  # noqa: BLE001
-                print(f"    ! 이미지 검색 실패({search.__module__}): {e}")
+                self.log(f"이미지 검색 실패: {e}")
                 continue
             if found:
-                pick = found[int(post.id) % len(found)]
                 try:
-                    post.image = download(pick, self.dir / "images", post.id)
+                    post.image = download(found[int(post.id) % len(found)], self.dir / "images", post.id)
                     return
                 except Exception as e:  # noqa: BLE001
-                    print(f"    ! 다운로드 실패: {e}")
+                    self.log(f"다운로드 실패: {e}")
         post.image = ImageAsset(source="placeholder", query=post.image_query)
 
-    # ---------- 후보 렌더링 ----------
-    def render(self, **_) -> list[Path]:
-        path = self.dir / "candidates.json"
-        if not path.exists():
-            raise SystemExit("candidates.json이 없습니다. 먼저 `mindset generate`를 실행하세요.")
-        posts, _ = load_posts(path)
-        outs = []
-        for p in posts:
-            out = render_post(p, self.dir / "candidates" / f"{p.id}.png", seed=int(p.id))
-            outs.append(out)
-        labels = [f"{p.id}  {BY_KEY[p.category].name if p.category in BY_KEY else p.category}" for p in posts]
-        sheet = contact_sheet(outs, labels, self.dir / "contact_sheet.png")
-        _write_candidates_md(self.dir, posts)
-        print(f"  ✓ 후보 {len(outs)}개 → {self.dir / 'candidates'}")
-        print(f"  ✓ 한눈에 보기 → {sheet}")
-        print("  다음: python -m instagen mindset select 01,04,07,10,13  (원하는 번호 5개)")
-        return outs
+    def _recent(self) -> list[str]:
+        return [h.replace("\n", " ") for h in load_json(self.history_path)] if self.history_path.exists() else []
 
-    # ---------- 선택 ----------
-    def select(self, numbers: str, **_) -> list[Path]:
-        posts, meta = load_posts(self.dir / "candidates.json")
-        by_id = {p.id: p for p in posts}
-        ids = [f"{int(n):02d}" for n in numbers.replace(" ", "").split(",") if n]
-        missing = [i for i in ids if i not in by_id]
-        if missing:
-            raise SystemExit(f"없는 후보 번호: {', '.join(missing)}")
-        final = self.dir / "final"
-        if final.exists():
-            shutil.rmtree(final)
-        final.mkdir(parents=True)
-        chosen = []
-        outs = []
-        for order, cid in enumerate(ids, 1):
-            p = by_id[cid]
-            src = self.dir / "candidates" / f"{cid}.png"
-            if not src.exists():
-                render_post(p, src, seed=int(cid))
-            dst = final / f"{order}.png"
-            shutil.copy(src, dst)
-            (final / f"{order}_caption.txt").write_text(p.full_caption(), encoding="utf-8")
-            chosen.append(p)
-            outs.append(dst)
-            print(f"  {order}. ({cid}) {p.headline.replace(chr(10), ' ')}")
-        save_posts(final / "selected.json", chosen, meta)
-        _append_history(chosen)
-        print(f"  ✓ 최종 {len(outs)}개 → {final}")
-        return outs
-
-
-def _write_candidates_md(folder: Path, posts: list[Post]) -> None:
-    lines = ["# 오늘의 후보", ""]
-    for p in posts:
-        t = BY_KEY.get(p.category)
-        lines += [f"## {p.id} · {t.name if t else p.category}", p.headline, "", p.caption, "",
-                  f"이미지: {p.image.credit_line() or p.image.source} {p.image.page_url}", ""]
-    (folder / "candidates.md").write_text("\n".join(lines), encoding="utf-8")
-
-
-def _recent_headlines() -> list[str]:
-    if HISTORY.exists():
-        return [h.replace("\n", " ") for h in load_json(HISTORY)]
-    return []
-
-
-def _append_history(posts: list[Post]) -> None:
-    hist = load_json(HISTORY) if HISTORY.exists() else []
-    hist.extend(p.headline for p in posts)
-    save_json(HISTORY, hist[-300:])
+    def after_export(self, posts: list[Post]) -> None:
+        hist = load_json(self.history_path) if self.history_path.exists() else []
+        save_json(self.history_path, (hist + [p.headline for p in posts])[-300:])

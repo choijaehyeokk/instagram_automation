@@ -9,6 +9,14 @@ from PIL import ImageFont
 from instagen.config import ROOT, settings
 
 _CANDIDATES = {
+    "heavy": [
+        "fonts/Pretendard-Black.otf", "fonts/Pretendard-ExtraBold.otf", "fonts/BlackHanSans-Regular.ttf",
+        "fonts/NanumSquareEB.ttf", "fonts/GmarketSansTTFBold.ttf",
+        "/usr/share/fonts/truetype/nanum/NanumSquareEB.ttf",
+        "/usr/share/fonts/truetype/nanum/NanumSquare_acEB.ttf",
+        "C:/Windows/Fonts/malgunbd.ttf",
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+    ],
     "bold": [
         "fonts/Pretendard-ExtraBold.otf", "fonts/Pretendard-Bold.otf", "fonts/NanumSquareEB.ttf",
         "fonts/NotoSansKR-Bold.ttf", "fonts/NanumGothicExtraBold.ttf",
@@ -47,7 +55,7 @@ def font_path(kind: str = "bold") -> str:
         p = Path(c) if Path(c).is_absolute() else ROOT / c
         if p.exists():
             return str(p)
-    if kind == "serif":
+    if kind in ("serif", "heavy"):
         return font_path("bold")
     if kind == "regular":
         return font_path("bold") if _first_existing("bold") else ""

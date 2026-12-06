@@ -26,3 +26,19 @@ USER = """Type: {name} ({label})
 이 Type으로 서로 다른 후보 {n}개를 써주세요. 각 후보는 다른 주제/상황을 다뤄야 합니다.
 최근에 이미 쓴 문장 (반복 금지):
 {recent}"""
+
+MANUAL_USER = """작업자가 올린 이미지(다른 계정의 명언 카드 캡쳐, 사진, 메모 등)입니다.
+1) 이미지에 담긴 메시지와 분위기를 파악하고,
+2) 같은 주제·느낌으로 우리 계정 게시물 1개를 새로 쓰세요. 원문 문장을 그대로 쓰거나 살짝 바꾸지 말고 완전히 새 문장으로.
+3) 어울리는 Type을 다음 중 하나로 고르세요: {types}
+작업자 메모: {note}
+
+JSON 형식: {{"type": "discipline", "detected": "이미지에서 읽은 내용 요약", "headline": "...", "keyword": "...", "subline": "...",
+"author": "", "caption": "...", "hashtags": ["#..."], "image_query": "..."}}"""
+
+TOPIC_USER = """작업자가 정한 주제: {topic}
+작업자 메모: {note}
+이 주제로 우리 계정 게시물 1개를 쓰고, 어울리는 Type을 다음 중 하나로 고르세요: {types}
+
+JSON 형식: {{"type": "discipline", "headline": "...", "keyword": "...", "subline": "...", "author": "",
+"caption": "...", "hashtags": ["#..."], "image_query": "..."}}"""

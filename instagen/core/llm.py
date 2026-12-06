@@ -26,7 +26,7 @@ class LLM:
     def json(
         self,
         system: str,
-        user: str,
+        user: str | list[dict[str, Any]],
         *,
         web_search: bool = False,
         max_web_searches: int = 4,

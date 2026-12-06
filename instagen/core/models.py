@@ -23,7 +23,7 @@ class ImageAsset:
         if self.source in ("", "placeholder"):
             return ""
         parts = [p for p in (self.author, self.license, _SOURCE_LABEL.get(self.source, self.source)) if p]
-        return "사진: " + " / ".join(parts)
+        return ("사진: " + " / ".join(parts)) if parts else ""
 
 
 _SOURCE_LABEL = {
@@ -32,6 +32,23 @@ _SOURCE_LABEL = {
     "unsplash": "Unsplash",
     "local": "",
 }
+
+
+@dataclass
+class Slide:
+    """카드뉴스의 내용 카드 한 장 (표지는 Post 자체)."""
+
+    title: str = ""
+    body: str = ""
+    kind: str = "body"                  # body / outro
+    image_query: str = ""
+    image: ImageAsset = field(default_factory=ImageAsset)
+
+    @classmethod
+    def from_dict(cls, d: dict[str, Any]) -> "Slide":
+        d = dict(d)
+        d["image"] = ImageAsset(**(d.get("image") or {}))
+        return cls(**d)
 
 
 @dataclass
@@ -49,6 +66,11 @@ class Post:
     image: ImageAsset = field(default_factory=ImageAsset)
     sources: list[dict[str, str]] = field(default_factory=list)  # 참고 기사 [{title,url,publisher}]
     extra: dict[str, Any] = field(default_factory=dict)
+    slides: list[Slide] = field(default_factory=list)  # 표지 뒤에 붙는 카드들 (없으면 1장짜리 게시물)
+
+    @property
+    def slide_count(self) -> int:
+        return 1 + len(self.slides)
 
     def full_caption(self) -> str:
         tags = " ".join(t if t.startswith("#") else f"#{t}" for t in self.hashtags)
@@ -64,6 +86,7 @@ class Post:
     def from_dict(cls, d: dict[str, Any]) -> "Post":
         d = dict(d)
         d["image"] = ImageAsset(**(d.get("image") or {}))
+        d["slides"] = [Slide.from_dict(x) for x in d.get("slides") or []]
         return cls(**d)
 
 

@@ -1,0 +1,135 @@
+"""계정 관리. 계정마다 컨셉(news / mindset)과 디자인 스타일, 레퍼런스 캡쳐를 가진다.
+
+workspace/accounts/<계정id>/
+  account.json         계정 설정 + 스타일
+  references/          유사 게시글 캡쳐
+  batches/<배치id>/    생성 결과 (posts.json, cards/*.png, images/)
+  saved/<배치id>/      저장(확정)한 게시물: 1.png + 1_caption.txt ...
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import asdict, dataclass, field
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from instagen.config import ROOT, settings
+from instagen.core.storage import KST
+from instagen.core.template import MINDSET_DEFAULT, NEWS_DEFAULT, StyleSpec
+
+WORKSPACE = Path(__import__("os").getenv("WORKSPACE_DIR") or ROOT / "workspace")
+
+CONCEPTS = {"news": "한국 기사 매거진", "mindset": "자기계발 / 동기부여"}
+
+
+@dataclass
+class Account:
+    id: str
+    name: str
+    concept: str                       # news / mindset
+    handle: str = ""
+    style: dict[str, Any] = field(default_factory=dict)
+    options: dict[str, Any] = field(default_factory=dict)   # news: count / mindset: per_type, pick, types, vary_layout
+    created: str = ""
+
+    # ---- 경로 ----
+    @property
+    def dir(self) -> Path:
+        return WORKSPACE / "accounts" / self.id
+
+    @property
+    def ref_dir(self) -> Path:
+        return self.dir / "references"
+
+    @property
+    def batches_dir(self) -> Path:
+        return self.dir / "batches"
+
+    @property
+    def saved_dir(self) -> Path:
+        return self.dir / "saved"
+
+    @property
+    def spec(self) -> StyleSpec:
+        return StyleSpec.from_dict(self.style)
+
+    def references(self) -> list[Path]:
+        if not self.ref_dir.exists():
+            return []
+        return sorted(p for p in self.ref_dir.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg", ".webp"))
+
+    def batches(self) -> list[Path]:
+        if not self.batches_dir.exists():
+            return []
+        return sorted((p for p in self.batches_dir.iterdir() if (p / "posts.json").exists()), reverse=True)
+
+    def new_batch_dir(self, kind: str) -> Path:
+        stamp = datetime.now(KST).strftime("%Y-%m-%d_%H%M%S")
+        d = self.batches_dir / f"{stamp}_{kind}"
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def save(self) -> None:
+        self.dir.mkdir(parents=True, exist_ok=True)
+        (self.dir / "account.json").write_text(json.dumps(asdict(self), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def default_style(concept: str) -> dict[str, Any]:
+    return (NEWS_DEFAULT if concept == "news" else MINDSET_DEFAULT).to_dict()
+
+
+def default_options(concept: str) -> dict[str, Any]:
+    if concept == "news":
+        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어"}
+    return {"per_type": 3, "pick": 5, "types": [], "vary_layout": True, "slides": 1, "language": "한국어"}
+
+
+def slugify(name: str) -> str:
+    s = re.sub(r"[^0-9a-zA-Z가-힣_-]+", "-", name.strip()).strip("-").lower()
+    return s or "account"
+
+
+def create(name: str, concept: str, handle: str = "", aid: str = "") -> Account:
+    if concept not in CONCEPTS:
+        raise ValueError(f"알 수 없는 컨셉: {concept}")
+    base = aid or slugify(name)
+    aid, n = base, 2
+    while (WORKSPACE / "accounts" / aid).exists():
+        aid, n = f"{base}-{n}", n + 1
+    acc = Account(id=aid, name=name, concept=concept, handle=handle or "@" + aid,
+                  style=default_style(concept), options=default_options(concept),
+                  created=datetime.now(KST).isoformat(timespec="seconds"))
+    acc.save()
+    return acc
+
+
+def load(aid: str) -> Account:
+    data = json.loads((WORKSPACE / "accounts" / aid / "account.json").read_text(encoding="utf-8"))
+    acc = Account(**data)
+    acc.options = {**default_options(acc.concept), **acc.options}
+    return acc
+
+
+def list_accounts() -> list[Account]:
+    root = WORKSPACE / "accounts"
+    if not root.exists() or not any(root.glob("*/account.json")):
+        ensure_defaults()
+    return [load(p.parent.name) for p in sorted(root.glob("*/account.json"))]
+
+
+def ensure_defaults() -> None:
+    """처음 실행 시 기본 계정 2개 생성."""
+    root = WORKSPACE / "accounts"
+    if root.exists() and any(root.glob("*/account.json")):
+        return
+    create("한국 기사", "news", settings.brand_news, aid="korea-news")
+    create("동기부여", "mindset", settings.brand_mindset, aid="mindset")
+
+
+def first_of(concept: str) -> Account:
+    for a in list_accounts():
+        if a.concept == concept:
+            return a
+    return create(CONCEPTS[concept], concept)
