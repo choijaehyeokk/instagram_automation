@@ -6,16 +6,18 @@
     {
       "id": "01",
       "concept": "mindset",
-      "headline": "확신이 없었기에\n행동할 수 있었다",
+      "headline": "아무도 기대하지 않았다\n그래서 마음껏 증명했다",
       "subline": "",
-      "caption": "확신이 없었기에 행동할 수 있었다\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요한 날 다시 보려면 저장.",
+      "caption": "아무도 기대하지 않았다 그래서 마음껏 증명했다\n\n기대가 없다는 건 부담도 없다는 뜻이다.\n아무도 안 볼 때 쌓은 것만이 진짜 내 것이 된다.\n\n오늘 할 일: 남에게 말하지 말고, 하나만 끝내라.\n\n필요한 날 다시 보려면 저장.",
       "category": "discipline",
       "hashtags": [
         "#자기계발",
         "#마인드셋",
         "#동기부여",
         "#멘탈",
-        "#남자의자기관리"
+        "#자기관리",
+        "#운동하는남자",
+        "#BECOMING"
       ],
       "image_query": "",
       "sources": [],
@@ -31,24 +33,26 @@
     {
       "id": "02",
       "concept": "mindset",
-      "headline": "일곱 번 넘어져도,\n다시 일어난다.",
+      "headline": "가는 길을 막는 것이\n곧 길이 된다.",
       "subline": "",
-      "caption": "일곱 번 넘어져도, 다시 일어난다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요한 날 다시 보려면 저장.",
+      "caption": "가는 길을 막는 것이 곧 길이 된다.\n\n막힌 게 아니다. 그게 네가 가야 할 방향이다.\n불편한 일일수록 너를 바꾼다.\n\n오늘 할 일: 미뤄둔 가장 불편한 일 하나를 먼저 해라.\n\n필요한 날 다시 보려면 저장.",
       "category": "stoic",
       "hashtags": [
         "#자기계발",
         "#마인드셋",
         "#동기부여",
         "#멘탈",
-        "#남자의자기관리"
+        "#자기관리",
+        "#운동하는남자",
+        "#BECOMING"
       ],
       "image_query": "",
       "sources": [],
       "extra": {
         "keyword": "",
-        "author": "잠언 24:16",
+        "author": "마르쿠스 아우렐리우스",
         "form": "quote",
-        "quote_en": "Though he falls seven times, he rises again.",
+        "quote_en": "",
         "panel_query": ""
       },
       "image": {}
@@ -56,16 +60,18 @@
     {
       "id": "03",
       "concept": "mindset",
-      "headline": "재능은 소수에게 주어지지만\n버티는 건 누구나 고를 수 있다",
+      "headline": "지쳤다고 말하는 대신\n한 번 더 들었다",
       "subline": "",
-      "caption": "재능은 소수에게 주어지지만 버티는 건 누구나 고를 수 있다\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요한 날 다시 보려면 저장.",
-      "category": "ambition",
+      "caption": "지쳤다고 말하는 대신 한 번 더 들었다\n\n한계라고 느끼는 순간이 성장이 시작되는 지점이다.\n딱 한 번만 더. 그 한 번이 너를 갈라놓는다.\n\n오늘 할 일: 그만두고 싶을 때 한 세트만 더.\n\n필요한 날 다시 보려면 저장.",
+      "category": "resilience",
       "hashtags": [
         "#자기계발",
         "#마인드셋",
         "#동기부여",
         "#멘탈",
-        "#남자의자기관리"
+        "#자기관리",
+        "#운동하는남자",
+        "#BECOMING"
       ],
       "image_query": "",
       "sources": [],
@@ -81,16 +87,18 @@
     {
       "id": "04",
       "concept": "mindset",
-      "headline": "아무도 안 볼 때 하는 것.\n그게 너의 진짜 실력이다.",
+      "headline": "네가 미룬 그 일,\n누군가는 오늘 끝냈다.",
       "subline": "",
-      "caption": "아무도 안 볼 때 하는 것. 그게 너의 진짜 실력이다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요한 날 다시 보려면 저장.",
-      "category": "solitude",
+      "caption": "네가 미룬 그 일, 누군가는 오늘 끝냈다.\n\n시간은 공평하다. 쓰는 사람만 다르다.\n\n오늘 할 일: 미룬 일 하나를 10분만 시작해라.\n\n필요한 날 다시 보려면 저장.",
+      "category": "hard_truth",
       "hashtags": [
         "#자기계발",
         "#마인드셋",
         "#동기부여",
         "#멘탈",
-        "#남자의자기관리"
+        "#자기관리",
+        "#운동하는남자",
+        "#BECOMING"
       ],
       "image_query": "",
       "sources": [],
@@ -106,16 +114,18 @@
     {
       "id": "05",
       "concept": "mindset",
-      "headline": "지쳤다\n그래도 한다",
+      "headline": "박수는 바라지 않았다\n결과로 대답할 뿐",
       "subline": "",
-      "caption": "지쳤다 그래도 한다\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요한 날 다시 보려면 저장.",
-      "category": "resilience",
+      "caption": "박수는 바라지 않았다 결과로 대답할 뿐\n\n말이 많으면 증명할 게 없다는 뜻이다.\n조용히 쌓고, 결과로 말해라.\n\n오늘 할 일: 목표를 SNS 대신 노트에 적어라.\n\n필요한 날 다시 보려면 저장.",
+      "category": "ambition",
       "hashtags": [
         "#자기계발",
         "#마인드셋",
         "#동기부여",
         "#멘탈",
-        "#남자의자기관리"
+        "#자기관리",
+        "#운동하는남자",
+        "#BECOMING"
       ],
       "image_query": "",
       "sources": [],
@@ -131,24 +141,26 @@
     {
       "id": "06",
       "concept": "mindset",
-      "headline": "우리를 괴롭히는 것은 사건이 아니라\n사건에 대한 우리의 판단이다.",
+      "headline": "혼자인 시간을 견디는 사람이\n결국 혼자 서는 법을 안다.",
       "subline": "",
-      "caption": "우리를 괴롭히는 것은 사건이 아니라 사건에 대한 우리의 판단이다.\n\n[샘플 본문] 오늘 할 일 하나만 정해서 끝까지 해라.\n결과는 그다음 문제다.\n\n필요한 날 다시 보려면 저장.",
-      "category": "hard_truth",
+      "caption": "혼자인 시간을 견디는 사람이 결국 혼자 서는 법을 안다.\n\n외로움은 약함이 아니다. 단련되는 중이다.\n\n오늘 할 일: 한 시간, 휴대폰을 끄고 너와 있어라.\n\n필요한 날 다시 보려면 저장.",
+      "category": "solitude",
       "hashtags": [
         "#자기계발",
         "#마인드셋",
         "#동기부여",
         "#멘탈",
-        "#남자의자기관리"
+        "#자기관리",
+        "#운동하는남자",
+        "#BECOMING"
       ],
       "image_query": "",
       "sources": [],
       "extra": {
         "keyword": "",
-        "author": "에픽테토스",
-        "form": "quote",
-        "quote_en": "Men are disturbed not by things, but by the views which they take of them.",
+        "author": "",
+        "form": "cinema",
+        "quote_en": "",
         "panel_query": ""
       },
       "image": {}
