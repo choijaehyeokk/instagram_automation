@@ -1,4 +1,7 @@
-"""카드뉴스에 많이 쓰는 무료 한글 폰트 목록 (모두 상업적 이용 가능: SIL OFL 1.1).
+"""카드뉴스에 많이 쓰는 무료 한글 폰트 목록 (모두 상업적 이용 가능).
+
+대부분 SIL OFL 1.1. 'license'가 적힌 폰트는 제작처의 자체 무료 라이선스로, 이미지·영상·웹 사용은 되지만
+폰트 파일 자체를 판매하거나 고쳐서 배포하면 안 된다.
 
 `python -m instagen fonts` 또는 화면의 '무료 폰트 내려받기'로 fonts/ 폴더에 받는다.
 weights: 굵기 이름 → (파일명, URL, 가변폰트면 wght 값)
@@ -7,6 +10,7 @@ from __future__ import annotations
 
 GF = "https://raw.githubusercontent.com/google/fonts/main/ofl"
 PRET = "https://raw.githubusercontent.com/orioncactus/pretendard/main/packages/pretendard/dist/public/static"
+NOON = "https://raw.githubusercontent.com/projectnoonnu"
 SUIT = "https://raw.githubusercontent.com/sun-typeface/SUIT/main/fonts/static/otf"
 
 
@@ -84,6 +88,12 @@ CATALOG: dict[str, dict] = {
         "black": (*_gf("nanumpenscript", "NanumPenScript-Regular.ttf"), None)}},
     "dokdo": {"label": "독도체", "category": "손글씨", "weights": {
         "black": (*_gf("dokdo", "Dokdo-Regular.ttf"), None)}},
+    "chosungs": {"label": "조선궁서체", "category": "붓글씨", "license": "조선일보 무료 폰트 (개인·기업 무료)",
+                 "weights": {"black": ("ChosunGs.woff",
+                                       f"{NOON}/noonfonts_20-04/master/ChosunGs.woff", None)}},
+    "yisunshin": {"label": "이순신체 Regular", "category": "붓글씨", "license": "아산시 무료 폰트 (상업 이용 가능)",
+                  "weights": {"black": ("YiSunShinRegular.woff",
+                                        f"{NOON}/noonfonts_two/master/YiSunShinRegular.woff", None)}},
 }
 
 DEFAULT_TITLE = "pretendard"

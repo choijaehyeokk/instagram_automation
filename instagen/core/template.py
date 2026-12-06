@@ -21,6 +21,8 @@ LAYOUTS = {
     "trend": "메인 사진 + 하이라이트 헤드라인 (트렌드 뉴스형)",
     "news_caption": "메인 사진 + 배지 + 3줄 자막",
     "photo_bottom": "사진 꽉 채우기 + 하단 자막 (뉴스형)",
+    "cinema": "흑백 사진 + 가운데 명조 문장 (명언형)",
+    "split": "위·아래 두 장면 + 한 줄씩 (반전형)",
     "center": "가운데 문장",
     "bottom": "하단 굵은 문장 + 세로 라인",
     "keyword": "큰 키워드 + 문장",
@@ -115,6 +117,10 @@ def _render_card(post: Post, style: StyleSpec, out_path: Path, *, brand: str = "
     s = style.merged(**(post.extra or {}).get("style_override", {}))
     if s.layout == "news_caption":
         return _render_news_caption(post, s, out_path, brand=brand)
+    if s.layout in ("cinema", "split"):
+        from instagen.core import template_cinema
+
+        return template_cinema.render_cover(post, s, out_path, brand=brand, seed=index or 1)
     if s.layout == "trend":
         return _render_trend_cover(post, s, out_path, brand=brand, index=index, total=total, date=date)
     w, h = CANVAS
@@ -278,6 +284,10 @@ def _render_slide(post: Post, slide, n: int, style: StyleSpec, out_path: Path, *
     s = style.merged(**(post.extra or {}).get("style_override", {}))
     if s.layout == "news_caption":
         return _render_news_slide(post, slide, n, s, out_path, brand=brand)
+    if s.layout in ("cinema", "split"):
+        from instagen.core import template_cinema
+
+        return template_cinema.render_line_slide(post, slide, n, s, out_path, brand=brand)
     if s.layout == "trend":
         return _render_trend_slide(post, slide, n, s, out_path, brand=brand)
     w, h = CANVAS
@@ -346,8 +356,8 @@ def _spaced(d: ImageDraw.ImageDraw, xy, text: str, fnt, fill, spacing: int = 4) 
 NEWS_DEFAULT = StyleSpec(layout="trend", margin=64, headline_size=88, accent="#C0FA0B", show_date=True,
                          show_index=True, logo_pos="left", show_category=True, font_title="pretendard",
                          font_body="pretendard", sub_color="#D4D4D4", bg_color="#0A0A0A")
-MINDSET_DEFAULT = StyleSpec(layout="bottom", treatment="noir", accent="#958372", sub_color="#A0A0A0",
-                            headline_size=76, show_category=False, show_label=True, show_index=False,
+MINDSET_DEFAULT = StyleSpec(layout="cinema", treatment="noir", accent="#958372", sub_color="#A8A8A8",
+                            headline_size=64, font_title="chosungs", font_body="nanummyeongjo", show_category=False, show_label=True, show_index=False,
                             show_date=False, show_credit=False, margin=84, logo_pos="right", bg_color="#000000",
                             body_overlay=0.35)
 

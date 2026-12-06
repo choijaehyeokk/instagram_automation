@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+from dataclasses import asdict
 from pathlib import Path
 
 from instagen.concepts.base import Concept
@@ -10,7 +11,7 @@ from instagen.concepts.mindset import prompts
 from instagen.concepts.mindset.quotes import QUOTES
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES
 from instagen.config import ROOT
-from instagen.core.images import download, stock, wikimedia
+from instagen.core.images import download, openverse, stock, wikimedia
 from instagen.core.images.local import pick_from_pool
 from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
 from instagen.core.template import StyleSpec
@@ -50,7 +51,7 @@ class MindsetConcept(Concept):
                 qtxt = "\n".join(f"- {q} — {a}" for q, a in pool[:5]) or "- (없음)"
                 data = llm.json(prompts.SYSTEM + self.copy_tone_hint(), prompts.USER.format(
                     name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords), n=per_type,
-                    quotes=qtxt,
+                    quotes=qtxt, form="split (반전형)" if t.layout == "split" else "quote (명언형) 또는 cinema (직격형)",
                     recent="\n".join(f"- {r}" for r in recent[-60:]) or "- (없음)"))
                 for c in data["candidates"][:per_type]:
                     posts.append(self._post_from(f"{len(posts) + 1:02d}", c, t.key))
@@ -107,13 +108,41 @@ class MindsetConcept(Concept):
         return Post(id=pid, concept=self.name, headline=c["headline"], subline=c.get("subline", ""),
                     caption=c["caption"], category=t.key, hashtags=c.get("hashtags", []),
                     image_query=c.get("image_query") or t.image_keywords[0],
-                    extra={"keyword": c.get("keyword", ""), "author": c.get("author", "")},
+                    extra={"keyword": c.get("keyword", ""), "author": c.get("author", ""),
+                           "form": c.get("form", ""), "quote_en": c.get("quote_en", ""),
+                           "panel_query": c.get("panel_query", "")},
                     slides=self.slides_from(c))
+
+    def copy_tone_hint(self) -> str:
+        """동기부여 캐러셀은 '내용 카드'가 아니라 문장이 장마다 한 줄씩 이어진다."""
+        hint = super().copy_tone_hint()
+        n = int(self.account.options.get("slides", 1))
+        if n > 1 and self.account.spec.layout in ("cinema", "split"):
+            cut = hint.find("[카드뉴스 구성]")
+            hint = hint[:cut].rstrip() if cut >= 0 else hint
+            hint += (
+                f"\n\n[캐러셀 구성] 이 게시물은 {n}장이다. 1장은 headline, 그 뒤 {n - 1}장은 문장이 한 줄씩 이어지는 "
+                "카드로 JSON의 \"slides\" 배열에 넣는다. 각 카드: {\"title\": \"이어지는 한 줄 (16자 이내)\", \"body\": \"\", "
+                "\"image_query\": \"이 장면 사진 영어 검색어\"}. 장을 넘길수록 감정이 쌓이고 마지막 장이 가장 세게 끝난다."
+            )
+        return hint
 
     def style_for(self, post: Post) -> StyleSpec:
         spec = self.account.spec
+        if "layout" in (post.extra.get("style_override") or {}):
+            return spec
+        form = (post.extra or {}).get("form", "")
+        if spec.layout in ("cinema", "split"):
+            if form == "split" or (not form and BY_KEY.get(post.category, TYPES[0]).layout == "split"):
+                return spec.merged(layout="split")
+            if form in ("quote", "cinema") or (post.extra or {}).get("author"):
+                return spec.merged(layout="cinema")
+            if not self.account.options.get("vary_layout", True):
+                return spec
+            t = BY_KEY.get(post.category)
+            return spec.merged(layout=t.layout if t and t.layout in ("cinema", "split") else spec.layout)
         t = BY_KEY.get(post.category)
-        if t and self.account.options.get("vary_layout", True) and "layout" not in (post.extra.get("style_override") or {}):
+        if t and self.account.options.get("vary_layout", True) and t.layout not in ("cinema", "split"):
             spec = spec.merged(layout=t.layout)
         return spec
 
@@ -125,6 +154,14 @@ class MindsetConcept(Concept):
         self._attach_cover(post)
         if self.sample:
             return
+        pq = (post.extra or {}).get("panel_query")
+        if pq and (post.extra or {}).get("form") == "split":
+            found = self._find(pq, int(post.id) + 3)
+            if found:
+                try:
+                    post.extra["panel_image"] = asdict(download(found, self.dir / "images", f"{post.id}_panel"))
+                except Exception as e:  # noqa: BLE001
+                    self.log(f"다운로드 실패: {e}")
         for n, sl in enumerate(post.slides, 2):
             if sl.image.path or not sl.image_query:
                 continue
@@ -136,7 +173,7 @@ class MindsetConcept(Concept):
                     self.log(f"다운로드 실패: {e}")
 
     def _find(self, query: str, salt: int):
-        for search in (stock.pexels, stock.unsplash, wikimedia.search):
+        for search in (stock.pexels, stock.unsplash, openverse.search, wikimedia.search):
             try:
                 found = search(query, limit=5)
             except Exception as e:  # noqa: BLE001
@@ -156,7 +193,7 @@ class MindsetConcept(Concept):
         if self.sample:
             post.image = ImageAsset(source="placeholder")
             return
-        for search in (stock.pexels, stock.unsplash, wikimedia.search):
+        for search in (stock.pexels, stock.unsplash, openverse.search, wikimedia.search):
             try:
                 found = search(post.image_query, limit=5)
             except Exception as e:  # noqa: BLE001

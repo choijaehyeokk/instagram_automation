@@ -11,3 +11,5 @@ workspace/
 fonts/*.ttf
 fonts/*.otf
 fonts/*.ttc
+fonts/*.woff
+fonts/*.woff2

@@ -79,7 +79,7 @@ def _system(kind: str) -> str:
     override = {"bold": settings.font_bold, "heavy": settings.font_bold, "regular": settings.font_regular}.get(kind)
     if override and Path(override).exists():
         return override
-    for c in _SYSTEM.get(kind, []) + _SYSTEM["bold"]:
+    for c in _SYSTEM.get("serif" if kind.startswith("serif") else kind, []) + _SYSTEM["bold"]:
         if Path(c).exists():
             return c
     raise FileNotFoundError(
@@ -90,13 +90,17 @@ def _system(kind: str) -> str:
 
 def resolve(kind: str) -> tuple[str, int | None]:
     title, body = getattr(_local, "fam", None) or ("", "")
-    if kind in ("heavy", "serif"):
+    if kind == "serif_title":  # 시네마 레이아웃: 제목 폰트를 굵게 하지 않고 bold 굵기로
+        keys, weight = [title, "nanummyeongjo", "pretendard"], "bold"
+    elif kind == "serif_body":
+        keys, weight = [body, title, "nanummyeongjo", "pretendard"], "regular"
+    elif kind in ("heavy", "serif"):
         keys, weight = [title, "pretendard"], "black"
     elif kind == "bold":
         keys, weight = [body if title in ("", body) else title, title, "pretendard"], "bold"
     else:
         keys, weight = [body, "pretendard"], "regular"
-    if kind == "bold" and title and CATALOG.get(title, {}).get("category") in ("제목용", "손글씨"):
+    if kind == "bold" and title and CATALOG.get(title, {}).get("category") in ("제목용", "손글씨", "붓글씨"):
         keys = [body, "pretendard"]  # 제목 전용 폰트로 긴 본문을 쓰지 않게
     for k in keys:
         if k:
