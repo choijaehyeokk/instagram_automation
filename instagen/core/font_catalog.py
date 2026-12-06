@@ -94,6 +94,18 @@ CATALOG: dict[str, dict] = {
     "yisunshin": {"label": "이순신체 Regular", "category": "붓글씨", "license": "아산시 무료 폰트 (상업 이용 가능)",
                   "weights": {"black": ("YiSunShinRegular.woff",
                                         f"{NOON}/noonfonts_two/master/YiSunShinRegular.woff", None)}},
+    "eastseadokdo": {"label": "동해독도체 (거친 붓)", "category": "붓글씨", "weights": {
+        "black": (*_gf("eastseadokdo", "EastSeaDokdo-Regular.ttf"), None)}},
+    "bnwpicture": {"label": "흑백사진체 (거친 질감)", "category": "붓글씨", "weights": {
+        "black": (*_gf("blackandwhitepicture", "BlackAndWhitePicture-Regular.ttf"), None)}},
+    "notoserif_heavy": {"label": "본명조 Black (굵은 명조)", "category": "명조", "weights": {
+        "black": (*_gf("notoserifkr", "NotoSerifKR%5Bwght%5D.ttf"), 900),
+        "bold": (*_gf("notoserifkr", "NotoSerifKR%5Bwght%5D.ttf"), 900),
+        "regular": (*_gf("notoserifkr", "NotoSerifKR%5Bwght%5D.ttf"), 600)}},
+    "hahmlet_heavy": {"label": "함렡 Black (굵은 명조)", "category": "명조", "weights": {
+        "black": (*_gf("hahmlet", "Hahmlet%5Bwght%5D.ttf"), 900),
+        "bold": (*_gf("hahmlet", "Hahmlet%5Bwght%5D.ttf"), 900),
+        "regular": (*_gf("hahmlet", "Hahmlet%5Bwght%5D.ttf"), 600)}},
 }
 
 DEFAULT_TITLE = "pretendard"
