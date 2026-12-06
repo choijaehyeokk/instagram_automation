@@ -134,3 +134,15 @@ def test_collector_keeps_only_run_date(monkeypatch):
     monkeypatch.setattr(collector.requests, "get", lambda *a, **k: R())
     items, failed = collector.collect(date="2026-12-06")
     assert [i["title"] for i in items] == ["오늘 기사", "KST 자정 직후"] and not failed
+
+
+def test_old_news_style_upgrades_to_trend(tmp_path, monkeypatch):
+    from instagen import accounts as A
+
+    monkeypatch.setattr(A, "WORKSPACE", tmp_path)
+    acc = A.create("NowAry.", "news", "@nowary.news", aid="old")
+    acc.style = {"layout": "news_caption", "accent": "#FFD400", "logo_path": "/x/logo.png"}
+    acc.save()
+    up = A.load("old")
+    assert up.spec.layout == "trend" and up.style["logo_path"] == "/x/logo.png"
+    assert "font_title" in A.load("old").style

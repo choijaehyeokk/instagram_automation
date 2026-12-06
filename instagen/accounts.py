@@ -109,7 +109,26 @@ def load(aid: str) -> Account:
     data = json.loads((WORKSPACE / "accounts" / aid / "account.json").read_text(encoding="utf-8"))
     acc = Account(**data)
     acc.options = {**default_options(acc.concept), **acc.options}
+    if _upgrade_style(acc):
+        acc.save()
     return acc
+
+
+_KEEP_ON_UPGRADE = ("logo_path", "copy_tone", "notes", "image_subjects")
+
+
+def _upgrade_style(acc: Account) -> bool:
+    """예전 버전에서 만든 뉴스 계정(배지 + 노란 자막)을 새 트렌드 템플릿으로 한 번 옮긴다.
+
+    font_title 키가 없으면 예전 버전 스타일이다. 로고·작성 예시는 그대로 둔다.
+    """
+    if acc.concept != "news" or "font_title" in acc.style:
+        return False
+    if acc.style.get("layout", "news_caption") not in ("news_caption", "photo_bottom"):
+        return False
+    keep = {k: acc.style[k] for k in _KEEP_ON_UPGRADE if acc.style.get(k)}
+    acc.style = {**default_style("news"), **keep}
+    return True
 
 
 def list_accounts() -> list[Account]:
