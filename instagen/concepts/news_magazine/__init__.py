@@ -6,12 +6,26 @@ from pathlib import Path
 from instagen.concepts.base import Concept
 from instagen.concepts.news_magazine import collector, prompts
 from instagen.config import ROOT
-from instagen.core.images import download, wikimedia
+from instagen.core.images import download, ogimage, openverse, stock, wikimedia
 from instagen.core.images.local import find_numbered
 from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
 from instagen.core.storage import today_kst
 
 SAMPLES = ROOT / "instagen" / "samples"
+
+# 사진을 끝내 못 찾았을 때 분야별 기본 검색어 (영어)
+CATEGORY_QUERIES = {
+    "정치": ["National Assembly Seoul", "Korean flag government building"],
+    "경제": ["Seoul financial district", "stock market screen"],
+    "사회": ["Seoul street people", "Korean city crowd"],
+    "국제": ["world map globe", "United Nations headquarters"],
+    "IT/과학": ["semiconductor chip", "data center servers"],
+    "IT": ["semiconductor chip", "smartphone technology"],
+    "생활": ["Seoul apartment buildings", "supermarket shopping"],
+    "문화": ["concert stage lights", "museum exhibition"],
+    "연예": ["concert stage lights", "red carpet"],
+    "스포츠": ["stadium crowd", "football match"],
+}
 
 
 class NewsMagazineConcept(Concept):
@@ -19,23 +33,25 @@ class NewsMagazineConcept(Concept):
     description = "오늘의 대한민국 10대 이슈 매거진 (실사진 + 요약 자막 + 두괄식 본문)"
 
     # ---------- 자동 생성 ----------
-    def auto(self, count: int | None = None, hours: int | None = None, web_search: bool | None = None, **_) -> list[Post]:
+    def auto(self, count: int | None = None, web_search: bool | None = None, **_) -> list[Post]:
         o = self.account.options
-        issues = self.collect(count or o.get("count", 10), hours or o.get("hours", 30))
+        issues = self.collect(count or o.get("count", 10))
         return self.write(issues, o.get("web_search", True) if web_search is None else web_search)
 
-    def collect(self, count: int = 10, hours: int = 30) -> list[dict]:
+    def collect(self, count: int = 10, **_) -> list[dict]:
+        """실행한 날짜(KST)에 발행된 기사만 모아 주요 이슈를 고른다."""
         if self.sample:
             issues = load_json(SAMPLES / "news_issues.json")["issues"]
         else:
             from instagen.core.llm import LLM
 
-            items, failed = collector.collect(hours=hours)
+            items, failed = collector.collect(date=today_kst())
             if failed:
                 self.log(f"수집 실패한 피드: {', '.join(failed)}")
             if len(items) < count:
-                raise RuntimeError(f"수집된 기사가 {len(items)}건뿐입니다. 네트워크/피드를 확인하세요.")
-            self.log(f"기사 {len(items)}건 수집 → 10대 이슈 선정 중…")
+                raise RuntimeError(f"오늘({today_kst()}) 발행된 기사가 {len(items)}건뿐입니다. "
+                                   "이른 시간이면 조금 뒤에 다시 실행하거나, 네트워크/피드를 확인하세요.")
+            self.log(f"{today_kst()} 발행 기사 {len(items)}건 수집 → 주요 이슈 {count}개 선정 중…")
             lines = "\n".join(f"[{it['id']}] ({it['publisher']}) {it['title']} | {it['summary'][:120]}" for it in items)
             result = LLM().json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
                 date=today_kst(), count=len(items), items=lines, n=count))
@@ -69,7 +85,9 @@ class NewsMagazineConcept(Concept):
                     items=items_txt), web_search=web_search)
                 srcs = data.get("sources") or [{"title": it["title"], "url": it["url"], "publisher": it["publisher"]}
                                                for it in iss.get("items", [])]
-                posts.append(self._post_from(pid, data, iss.get("category", ""), srcs, {"issue_title": iss["title"]}))
+                links = [{"url": it["url"], "publisher": it["publisher"]} for it in iss.get("items", [])]
+                posts.append(self._post_from(pid, data, iss.get("category", ""), srcs,
+                                             {"issue_title": iss["title"], "links": links}))
         for p in posts:
             self.attach_photo(p)
         self.save(posts)
@@ -125,8 +143,9 @@ class NewsMagazineConcept(Concept):
                     sources=sources, extra=extra, slides=self.slides_from(data))
 
     def attach_photo(self, post: Post) -> None:
-        """실사진: ① 배치 폴더 photos/NN.jpg 수동 지정 ② Wikimedia Commons 자유 라이선스 ③ 없으면 플레이스홀더.
-        내용 카드는 각자 검색어로 찾고, 못 찾으면 표지 사진을 어둡게 깔아 쓴다."""
+        """표지·내용 카드 사진을 채운다. 표지는 반드시 사진이 들어가도록 여러 경로를 차례로 시도한다.
+        ① photos/NN.jpg (직접 넣은 사진) ② 정책브리핑 등 공공누리 보도자료 대표사진 ③ Wikimedia Commons
+        ④ Openverse(CC) ⑤ Pexels·Unsplash(키 있을 때) ⑥ (옵션) 언론사 기사 대표사진 ⑦ 분야 기본 검색어"""
         self._attach_cover(post)
         if self.sample:
             return
@@ -137,20 +156,26 @@ class NewsMagazineConcept(Concept):
             if manual:
                 sl.image = manual
                 continue
-            found = self._search(sl.image_query)
-            if found:
+            for cand in self._candidates([sl.image_query], quick=True):
                 try:
-                    sl.image = download(found, self.dir / "images", f"{post.id}_{n}")
+                    sl.image = download(cand, self.dir / "images", f"{post.id}_{n}")
+                    break
                 except Exception as e:  # noqa: BLE001
                     self.log(f"다운로드 실패: {e}")
 
-    def _search(self, q: str):
-        try:
-            found = wikimedia.search(q, limit=2)
-        except Exception as e:  # noqa: BLE001
-            self.log(f"Wikimedia 검색 실패({q}): {e}")
-            return None
-        return found[0] if found else None
+    def _candidates(self, queries: list[str], quick: bool = False):
+        """검색어별로 자유 라이선스 사진 후보를 순서대로 내놓는다."""
+        sources = [("Wikimedia", wikimedia.search), ("Openverse", openverse.search)]
+        if not quick:
+            sources += [("Pexels", stock.pexels), ("Unsplash", stock.unsplash)]
+        for q in queries:
+            for name, fn in sources:
+                try:
+                    found = fn(q, limit=3)
+                except Exception as e:  # noqa: BLE001
+                    self.log(f"{name} 검색 실패({q}): {e}")
+                    continue
+                yield from found[:2]
 
     def _attach_cover(self, post: Post) -> None:
         manual = find_numbered(self.dir / "photos", post.id)
@@ -160,21 +185,39 @@ class NewsMagazineConcept(Concept):
         if self.sample:
             post.image = ImageAsset(source="placeholder")
             return
-        queries = [q.strip() for q in post.image_query.split("|") if q.strip()] + list(self.account.spec.image_subjects[:1])
-        for q in queries:
-            try:
-                found = wikimedia.search(q, limit=3)
-            except Exception as e:  # noqa: BLE001
-                self.log(f"Wikimedia 검색 실패({q}): {e}")
-                continue
-            if found:
-                try:
-                    post.image = download(found[0], self.dir / "images", post.id)
+        links = post.extra.get("links") or []
+        # ② 공공누리 보도자료 사진 (정책브리핑 등)
+        for ln in links:
+            if ogimage.is_public(ln.get("url", "")):
+                asset = ogimage.fetch(ln["url"], ln.get("publisher", ""))
+                if asset and self._try_download(post, asset):
                     return
-                except Exception as e:  # noqa: BLE001
-                    self.log(f"다운로드 실패: {e}")
+        # ③~⑤ 자유 라이선스 / 스톡
+        queries = [q.strip() for q in post.image_query.split("|") if q.strip()]
+        for cand in self._candidates(queries):
+            if self._try_download(post, cand):
+                return
+        # ⑥ 언론사 대표사진 (계정 옵션으로 켠 경우만)
+        if self.account.options.get("press_images"):
+            for ln in links:
+                asset = ogimage.fetch(ln.get("url", ""), ln.get("publisher", ""))
+                if asset and self._try_download(post, asset):
+                    return
+        # ⑦ 분야 기본 검색어로 마지막 시도
+        fallback = CATEGORY_QUERIES.get(post.category, ["Seoul city"]) + list(self.account.spec.image_subjects[:2])
+        for cand in self._candidates(fallback):
+            if self._try_download(post, cand):
+                return
         post.image = ImageAsset(source="placeholder", query=post.image_query)
-        self.log(f"{post.id}: 자유 라이선스 실사진을 찾지 못했습니다. 화면에서 사진을 직접 올려주세요.")
+        self.log(f"{post.id}: 사진을 찾지 못했습니다. 편집 화면에서 사진을 직접 올려주세요.")
+
+    def _try_download(self, post: Post, asset: ImageAsset) -> bool:
+        try:
+            post.image = download(asset, self.dir / "images", post.id)
+            return True
+        except Exception as e:  # noqa: BLE001
+            self.log(f"다운로드 실패: {e}")
+            return False
 
     def render(self, only=None, **kw) -> list[Path]:
         outs = super().render(only, **kw)

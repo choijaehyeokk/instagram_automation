@@ -15,10 +15,11 @@ from PIL import Image, ImageDraw
 from instagen.core.fonts import font
 from instagen.core.models import Post
 from instagen.core.render import (CANVAS, bottom_gradient, draw_lines, fit_text, noir, open_cover, placeholder,
-                                  text_block_height, top_gradient)
+                                  text_block_height, top_gradient, wrap)
 
 LAYOUTS = {
-    "news_caption": "메인 사진 + NEWS 배지 + 3줄 자막 (뉴스 매거진형)",
+    "trend": "메인 사진 + 하이라이트 헤드라인 (트렌드 뉴스형)",
+    "news_caption": "메인 사진 + 배지 + 3줄 자막",
     "photo_bottom": "사진 꽉 채우기 + 하단 자막 (뉴스형)",
     "center": "가운데 문장",
     "bottom": "하단 굵은 문장 + 세로 라인",
@@ -40,7 +41,9 @@ class StyleSpec:
     sub_color: str = "#E1E1E1"
     headline_size: int = 88          # 최대 글자 크기 (자동 축소)
     headline_max_lines: int = 3
-    font: str = "bold"               # bold / serif
+    font: str = "bold"               # (구버전 호환) bold / serif
+    font_title: str = "pretendard"   # 제목 폰트 (core/font_catalog.py 키)
+    font_body: str = "pretendard"    # 본문 폰트
     align: str = "left"              # left / center
     show_category: bool = True       # 분야 태그(pill)
     show_label: bool = False         # 상단 영문 라벨 (DISCIPLINE 등)
@@ -84,13 +87,36 @@ def _rgb(hex_: str, default=(255, 255, 255)) -> tuple[int, int, int]:
         return default
 
 
+def _fonts_ctx(s: StyleSpec):
+    from instagen.core import fonts as F
+
+    title = s.font_title or ("nanummyeongjo" if s.font == "serif" else "pretendard")
+    return F.using(title, s.font_body or "pretendard")
+
+
 def render_card(post: Post, style: StyleSpec, out_path: Path, *, brand: str = "", index: int = 0, total: int = 0,
                 date: str = "", label: str = "") -> Path:
     """표지 카드: Post + StyleSpec → 1080x1350 PNG."""
+    s = style.merged(**(post.extra or {}).get("style_override", {}))
+    with _fonts_ctx(s):
+        return _render_card(post, style, out_path, brand=brand, index=index, total=total, date=date, label=label)
+
+
+def render_slide(post: Post, slide, n: int, style: StyleSpec, out_path: Path, *, brand: str = "") -> Path:
+    """카드뉴스 내용 카드 (n = 2부터)."""
+    s = style.merged(**(post.extra or {}).get("style_override", {}))
+    with _fonts_ctx(s):
+        return _render_slide(post, slide, n, style, out_path, brand=brand)
+
+
+def _render_card(post: Post, style: StyleSpec, out_path: Path, *, brand: str = "", index: int = 0, total: int = 0,
+                 date: str = "", label: str = "") -> Path:
     slides_total = post.slide_count
     s = style.merged(**(post.extra or {}).get("style_override", {}))
     if s.layout == "news_caption":
         return _render_news_caption(post, s, out_path, brand=brand)
+    if s.layout == "trend":
+        return _render_trend_cover(post, s, out_path, brand=brand, index=index, total=total, date=date)
     w, h = CANVAS
     m = s.margin
     seed = index or 1
@@ -98,7 +124,7 @@ def render_card(post: Post, style: StyleSpec, out_path: Path, *, brand: str = ""
     img = _background(post.image, s, seed, s.overlay, cover=True)
     d = ImageDraw.Draw(img)
     text_c, sub_c, accent = _rgb(s.text_color), _rgb(s.sub_color, (225, 225, 225)), _rgb(s.accent, (255, 214, 10))
-    kind = "serif" if s.font == "serif" else "bold"
+    kind = "heavy"
 
     # 2) 상단 바: 로고(또는 계정명) / 라벨 / 날짜·순번
     _header(img, d, s, brand, label=label if s.show_label else "", date=date if s.show_date else "",
@@ -112,39 +138,39 @@ def render_card(post: Post, style: StyleSpec, out_path: Path, *, brand: str = ""
     hf = lambda size: font(kind, size)  # noqa: E731
 
     if s.layout == "center":
-        f_q, lines = fit_text(post.headline, hf, max_w, s.headline_max_lines + 1, min(s.headline_size, 80), 48)
-        block = text_block_height(lines, f_q, 1.38)
+        f_q, lines = _fit_rich(post.headline, kind, max_w, s.headline_max_lines + 1, min(s.headline_size, 80), 48)
+        block = _rich_block_h(lines, f_q, 1.38)
         y = (h - block) // 2 - 30
         d.rectangle((w // 2 - 30, y - 60, w // 2 + 30, y - 56), fill=accent)
-        y = draw_lines(d, lines, f_q, m, y, text_c, line_gap=1.38, align="center", width=max_w, shadow=True)
+        y = _draw_rich_color(d, lines, f_q, m, y, text_c, accent, 1.38, "center", max_w)
         if sub:
             draw_lines(d, [sub], font("regular", 32), m, y + 36, sub_c, align="center", width=max_w)
 
     elif s.layout == "keyword":
         kw = (post.extra or {}).get("keyword") or ""
-        f_q, lines = fit_text(post.headline, hf, max_w, s.headline_max_lines, min(s.headline_size, 64), 44)
-        q_h = text_block_height(lines, f_q, 1.36)
+        f_q, lines = _fit_rich(post.headline, kind, max_w, s.headline_max_lines, min(s.headline_size, 64), 44)
+        q_h = _rich_block_h(lines, f_q, 1.36)
         y_q = h - 110 - q_h - (60 if sub else 0)
         if kw:
             f_kw, kw_lines = fit_text(kw, hf, max_w, 1, 220, 110)
             y_kw = y_q - text_block_height(kw_lines, f_kw, 1.0) - 40
             draw_lines(d, kw_lines, f_kw, m - 6, y_kw, text_c, line_gap=1.0)
         d.rectangle((m, y_q - 18, m + 90, y_q - 12), fill=accent)
-        y = draw_lines(d, lines, f_q, m, y_q + 10, text_c, line_gap=1.36, shadow=True)
+        y = _draw_rich_color(d, lines, f_q, m, y_q + 10, text_c, accent, 1.36)
         if sub:
             draw_lines(d, [sub], font("regular", 30), m, y + 18, sub_c)
 
     elif s.layout == "bottom":
-        f_q, lines = fit_text(post.headline, hf, max_w - 34, s.headline_max_lines + 1, min(s.headline_size, 76), 48)
-        q_h = text_block_height(lines, f_q, 1.34)
+        f_q, lines = _fit_rich(post.headline, kind, max_w - 34, s.headline_max_lines + 1, min(s.headline_size, 76), 48)
+        q_h = _rich_block_h(lines, f_q, 1.34)
         y = h - 120 - q_h - (56 if sub else 0)
         d.rectangle((m, y - 40, m + 6, y - 20 + q_h), fill=accent)
-        y = draw_lines(d, lines, f_q, m + 34, y - 30, text_c, line_gap=1.34, shadow=True)
+        y = _draw_rich_color(d, lines, f_q, m + 34, y - 30, text_c, accent, 1.34)
         if sub:
             draw_lines(d, [sub], font("regular", 30), m + 34, y + 20, sub_c)
 
     else:  # photo_bottom (뉴스형)
-        f_head, head_lines = fit_text(post.headline, hf, max_w, s.headline_max_lines, s.headline_size, 56)
+        f_head, head_lines = fit_text(post.headline.replace("*", ""), hf, max_w, s.headline_max_lines, s.headline_size, 56)
         sub_lines = fit_text(sub, lambda z: font("regular", z), max_w, 2, 36, 28)[1] if sub else []
         f_sub = font("regular", 36)
         bottom = h - 64 - (34 if credit else 0)
@@ -247,18 +273,20 @@ def _swipe(d: ImageDraw.ImageDraw, s: StyleSpec, text: str = "Swipe →") -> Non
     d.text((w - s.margin - f.getlength(text), h - 56), text, font=f, fill=_rgb(s.sub_color, (200, 200, 200)))
 
 
-def render_slide(post: Post, slide, n: int, style: StyleSpec, out_path: Path, *, brand: str = "") -> Path:
+def _render_slide(post: Post, slide, n: int, style: StyleSpec, out_path: Path, *, brand: str = "") -> Path:
     """카드뉴스 내용 카드 (n = 2부터). 상단 분야 태그 + n/전체, 가운데 제목·구분선·내용, 하단 계정명 + Swipe."""
     s = style.merged(**(post.extra or {}).get("style_override", {}))
     if s.layout == "news_caption":
         return _render_news_slide(post, slide, n, s, out_path, brand=brand)
+    if s.layout == "trend":
+        return _render_trend_slide(post, slide, n, s, out_path, brand=brand)
     w, h = CANVAS
     m = s.margin
     total = post.slide_count
     img = _background(slide.image if slide.image.path else post.image, s, n, s.body_overlay, cover=False)
     d = ImageDraw.Draw(img)
     text_c, sub_c, accent = _rgb(s.text_color), _rgb(s.sub_color, (225, 225, 225)), _rgb(s.accent, (255, 214, 10))
-    kind = "serif" if s.font == "serif" else "bold"
+    kind = "heavy"
 
     # 상단: 분야 pill + n / total + 얇은 선
     tag = post.category if (s.show_category and post.category and post.concept == "news") else ""
@@ -315,9 +343,10 @@ def _spaced(d: ImageDraw.ImageDraw, xy, text: str, fnt, fill, spacing: int = 4) 
 
 
 # 컨셉별 기본 스타일
-NEWS_DEFAULT = StyleSpec(layout="news_caption", margin=44, headline_size=100, show_date=False, show_index=False,
-                         logo_pos="center", show_category=False)
-MINDSET_DEFAULT = StyleSpec(layout="bottom", treatment="noir", accent="#FFFFFF", sub_color="#A0A0A0",
+NEWS_DEFAULT = StyleSpec(layout="trend", margin=64, headline_size=88, accent="#C0FA0B", show_date=True,
+                         show_index=True, logo_pos="left", show_category=True, font_title="pretendard",
+                         font_body="pretendard", sub_color="#D4D4D4", bg_color="#0A0A0A")
+MINDSET_DEFAULT = StyleSpec(layout="bottom", treatment="noir", accent="#958372", sub_color="#A0A0A0",
                             headline_size=76, show_category=False, show_label=True, show_index=False,
                             show_date=False, show_credit=False, margin=84, logo_pos="right", bg_color="#000000",
                             body_overlay=0.35)
@@ -451,3 +480,225 @@ def _render_news_slide(post: Post, slide, n: int, s: StyleSpec, out_path: Path, 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, quality=95)
     return out_path
+
+
+# ---------------------------------------------------------------- 트렌드 뉴스형 (NowAry: 사진 + 라임 하이라이트 헤드라인)
+class _W(str):
+    """줄바꿈 단위 단어. glue=True면 앞 단어에 띄어쓰기 없이 붙는다 (예: *포기한 것*도)."""
+    glue = False
+
+
+def _word(w: str, glue: bool) -> _W:
+    x = _W(w)
+    x.glue = glue
+    return x
+
+
+def _join(words) -> str:
+    out = ""
+    for i, w in enumerate(words):
+        out += w if i == 0 or getattr(w, "glue", False) else " " + w
+    return out
+
+
+def _rich_words(text: str) -> list[tuple[str, bool]]:
+    out: list[tuple[str, bool]] = []
+    prev_space = True
+    for seg, em in _rich_segments(text):
+        parts = seg.split(" ")
+        for k, w in enumerate(parts):
+            if w:
+                glue = bool(out) and k == 0 and not prev_space
+                out.append((_word(w, glue), em))
+        prev_space = seg.endswith(" ") or (not seg and prev_space)
+    return out
+
+
+def _wrap_rich(text: str, fnt, max_w: int) -> list[list[tuple[str, bool]]]:
+    lines: list[list[tuple[str, bool]]] = []
+    for para in text.split("\n"):
+        cur: list[tuple[str, bool]] = []
+        for w, em in _rich_words(para):
+            trial = _join(x for x, _ in cur + [(w, em)])
+            if cur and not w.glue and fnt.getlength(trial) > max_w:
+                lines.append(cur)
+                cur = []
+            cur.append((w, em))
+        if cur:
+            if not isinstance(cur[0][0], _W) or cur[0][0].glue:
+                cur[0] = (_word(str(cur[0][0]), False), cur[0][1])
+            lines.append(cur)
+    return lines
+
+
+def _fit_rich(text: str, kind: str, max_w: int, max_lines: int, start: int, minimum: int):
+    size = start
+    while size >= minimum:
+        f = font(kind, size)
+        lines = _wrap_rich(text, f, max_w)
+        if len(lines) <= max_lines and all(f.getlength(_join(w for w, _ in ln)) <= max_w for ln in lines):
+            return f, lines
+        size -= 4
+    f = font(kind, minimum)
+    return f, _wrap_rich(text, f, max_w)[:max_lines]
+
+
+def _draw_rich_lines(d, lines, f, x: int, y: int, color, accent, line_gap: float = 1.22) -> int:
+    """*강조* 단어는 포인트 색 형광펜 박스 + 검정 글씨."""
+    sp = f.getlength(" ")
+    asc, desc = f.getmetrics()
+    lh = int((asc + desc) * line_gap)
+    for ln in lines:
+        cx = x
+        i = 0
+        while i < len(ln):
+            w, em = ln[i]
+            if i and not getattr(w, "glue", False):
+                cx += sp
+            if em:  # 연속된 강조 단어를 한 박스로
+                j = i
+                while j + 1 < len(ln) and ln[j + 1][1]:
+                    j += 1
+                phrase = _join(t for t, _ in ln[i:j + 1])
+                pw = f.getlength(phrase)
+                d.rectangle((cx - 8, y + int(asc * 0.12), cx + pw + 8, y + asc + int(desc * 0.6)), fill=accent)
+                d.text((cx, y), phrase, font=f, fill=(10, 10, 10))
+                cx += pw
+                i = j + 1
+            else:
+                d.text((cx, y), w, font=f, fill=color)
+                cx += f.getlength(w)
+                i += 1
+        y += lh
+    return y
+
+
+def _trend_photo(image, s: StyleSpec, seed: int, start: float, end: float, extra_dark: float = 0.0) -> Image.Image:
+    w, h = CANVAS
+    if s.bg_mode != "solid" and image.path and Path(image.path).exists():
+        base = open_cover(image.path, focus_y=0.32)
+        if s.treatment == "grayscale":
+            base = Image.merge("RGB", [base.convert("L")] * 3)
+        elif s.treatment == "noir":
+            base = noir(base, target_mean=s.brightness or 70)
+    elif s.bg_mode == "solid":
+        base = Image.new("RGB", CANVAS, _rgb(s.bg_color, (10, 10, 10)))
+    else:
+        base = placeholder(seed=seed)
+    dark = max(0.0, min(0.9, s.overlay + extra_dark))
+    if dark:
+        base = Image.blend(base, Image.new("RGB", CANVAS), dark)
+    bg = Image.new("RGB", CANVAS, _rgb(s.bg_color, (10, 10, 10)))
+    grad = Image.new("L", (1, h))
+    a0, a1 = int(h * start), int(h * end)
+    for y in range(h):
+        a = 0 if y < a0 else 255 if y >= a1 else int(255 * ((y - a0) / max(1, a1 - a0)) ** 1.3)
+        grad.putpixel((0, y), a)
+    img = Image.composite(bg, base, grad.resize(CANVAS))
+    return top_gradient(img, end=0.16, max_alpha=150)
+
+
+def _trend_top(img, d, s: StyleSpec, brand: str, right: str) -> None:
+    w, _ = CANVAS
+    m = s.margin
+    _header(img, d, s.merged(logo_pos="left"), brand)
+    if right:
+        f = font("bold", 26)
+        d.text((w - m - f.getlength(right), 70), right, font=f, fill=(235, 235, 235))
+
+
+def _render_trend_cover(post: Post, s: StyleSpec, out_path: Path, *, brand: str = "", index: int = 0, total: int = 0,
+                        date: str = "") -> Path:
+    w, h = CANVAS
+    m = s.margin
+    accent = _rgb(s.accent, (192, 250, 11))
+    img = _trend_photo(post.image, s, index or 1, start=0.42, end=0.78)
+    d = ImageDraw.Draw(img)
+    max_w = w - m * 2
+    f_h, h_lines = _fit_rich(post.headline, "heavy", max_w, s.headline_max_lines, s.headline_size, 52)
+    f_s = font("regular", 34)
+    sub_lines = wrap(post.subline.replace("*", ""), f_s, max_w)[:2] if post.subline else []
+    credit = post.image.credit_line() if s.show_credit else ""
+    bottom = h - (78 if credit else 64)
+    asc, desc = f_h.getmetrics()
+    head_h = int((asc + desc) * 1.2) * len(h_lines)
+    sub_h = text_block_height(sub_lines, f_s, 1.4) if sub_lines else 0
+    kicker = post.category if s.show_category else ""
+    y = bottom - sub_h - (30 if sub_lines else 0) - head_h - (64 if kicker else 0)
+    if kicker:
+        f_k = font("bold", 30)
+        d.ellipse((m, y + 12, m + 16, y + 28), fill=accent)
+        d.text((m + 28, y), kicker, font=f_k, fill=accent)
+        y += 64
+    y = _draw_rich_lines(d, h_lines, f_h, m, y, _rgb(s.text_color), accent, line_gap=1.2)
+    if sub_lines:
+        y += 30
+        draw_lines(d, sub_lines, f_s, m, y - 8, _rgb(s.sub_color, (212, 212, 212)), line_gap=1.4)
+    right_parts = []
+    if s.show_date and date:
+        try:
+            dt = datetime.strptime(date, "%Y-%m-%d")
+            right_parts.append(f"{dt.year}.{dt.month:02d}.{dt.day:02d}")
+        except ValueError:
+            pass
+    if s.show_index and index and total:
+        right_parts.append(f"{index:02d} / {total:02d}")
+    _trend_top(img, d, s, brand, "  ·  ".join(right_parts))
+    if credit:
+        f_c = font("regular", 20)
+        d.text((w - m - f_c.getlength(credit[:90]), h - 44), credit[:90], font=f_c, fill=(140, 140, 140))
+    elif s.show_swipe and post.slide_count > 1:
+        f_sw = font("regular", 24)
+        d.text((w - m - f_sw.getlength("Swipe →"), h - 48), "Swipe →", font=f_sw, fill=(200, 200, 200))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, quality=95)
+    return out_path
+
+
+def _render_trend_slide(post: Post, slide, n: int, s: StyleSpec, out_path: Path, *, brand: str = "") -> Path:
+    w, h = CANVAS
+    m = s.margin
+    accent = _rgb(s.accent, (192, 250, 11))
+    img = _trend_photo(slide.image if slide.image.path else post.image, s, n, start=0.12, end=0.42, extra_dark=0.1)
+    d = ImageDraw.Draw(img)
+    max_w = w - m * 2
+    f_n = font("heavy", 96)
+    f_t, t_lines = _fit_rich(slide.title, "heavy", max_w, 2, 66, 44)
+    f_b, b_lines = fit_text(slide.body.replace("*", ""), lambda z: font("regular", z), max_w, 10, 40, 30)
+    y = int(h * 0.36)
+    d.text((m, y), f"{n - 1:02d}", font=f_n, fill=accent)
+    y += 120
+    y = _draw_rich_lines(d, t_lines, f_t, m, y, _rgb(s.text_color), accent, line_gap=1.22)
+    d.rectangle((m, y + 18, m + 64, y + 24), fill=accent)
+    draw_lines(d, b_lines, f_b, m, y + 56, _rgb(s.sub_color, (212, 212, 212)), line_gap=1.55)
+    _trend_top(img, d, s, brand, f"{n} / {post.slide_count}")
+    if s.show_swipe and n < post.slide_count:
+        f_sw = font("regular", 24)
+        d.text((w - m - f_sw.getlength("Swipe →"), h - 56), "Swipe →", font=f_sw, fill=(200, 200, 200))
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    img.save(out_path, quality=95)
+    return out_path
+
+
+def _rich_block_h(lines, f, gap: float) -> int:
+    asc, desc = f.getmetrics()
+    return int((asc + desc) * gap) * len(lines)
+
+
+def _draw_rich_color(d, lines, f, x: int, y: int, color, accent, gap: float = 1.3, align: str = "left",
+                     width: int = 0) -> int:
+    """*강조* 단어를 포인트 색 글자로 (그림자 포함)."""
+    sp = f.getlength(" ")
+    asc, desc = f.getmetrics()
+    lh = int((asc + desc) * gap)
+    for ln in lines:
+        lw = f.getlength(_join(w for w, _ in ln))
+        cx = x + (width - lw) / 2 if align == "center" else x
+        for k, (w, em) in enumerate(ln):
+            if k and not getattr(w, "glue", False):
+                cx += sp
+            d.text((cx + 2, y + 3), w, font=f, fill=(0, 0, 0))
+            d.text((cx, y), w, font=f, fill=accent if em else color)
+            cx += f.getlength(w)
+        y += lh
+    return y

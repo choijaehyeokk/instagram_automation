@@ -1,10 +1,13 @@
 """컨셉: 자기계발/마인드셋 계정 (검정 톤 + 흑백 사진). Type별 후보를 만들고 작업자가 하루 5개를 고른다."""
 from __future__ import annotations
 
+import random
 from pathlib import Path
 
 from instagen.concepts.base import Concept
+
 from instagen.concepts.mindset import prompts
+from instagen.concepts.mindset.quotes import QUOTES
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES
 from instagen.config import ROOT
 from instagen.core.images import download, stock, wikimedia
@@ -42,8 +45,12 @@ class MindsetConcept(Concept):
             posts = []
             for t in chosen:
                 self.log(f"[{t.name}] 후보 {per_type}개 작성 중…")
+                pool = list(QUOTES.get(t.key, []))
+                random.shuffle(pool)
+                qtxt = "\n".join(f"- {q} — {a}" for q, a in pool[:5]) or "- (없음)"
                 data = llm.json(prompts.SYSTEM + self.copy_tone_hint(), prompts.USER.format(
                     name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords), n=per_type,
+                    quotes=qtxt,
                     recent="\n".join(f"- {r}" for r in recent[-60:]) or "- (없음)"))
                 for c in data["candidates"][:per_type]:
                     posts.append(self._post_from(f"{len(posts) + 1:02d}", c, t.key))

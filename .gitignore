@@ -8,3 +8,6 @@ assets/local/
 .DS_Store
 workspace/
 .streamlit/secrets.toml
+fonts/*.ttf
+fonts/*.otf
+fonts/*.ttc

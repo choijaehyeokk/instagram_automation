@@ -82,7 +82,7 @@ def default_style(concept: str) -> dict[str, Any]:
 
 def default_options(concept: str) -> dict[str, Any]:
     if concept == "news":
-        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어"}
+        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False}
     return {"per_type": 3, "pick": 5, "types": [], "vary_layout": True, "slides": 1, "language": "한국어"}
 
 
@@ -124,8 +124,8 @@ def ensure_defaults() -> None:
     root = WORKSPACE / "accounts"
     if root.exists() and any(root.glob("*/account.json")):
         return
-    create("한국 기사", "news", settings.brand_news, aid="korea-news")
-    create("동기부여", "mindset", settings.brand_mindset, aid="mindset")
+    create("NowAry 뉴스", "news", settings.brand_news, aid="nowary-news")
+    create("BECOMING 동기부여", "mindset", settings.brand_mindset, aid="becoming")
 
 
 def first_of(concept: str) -> Account:

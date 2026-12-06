@@ -18,6 +18,13 @@ FEEDS: list[tuple[str, str]] = [
     ("Google 뉴스 엔터", "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=ko&gl=KR&ceid=KR:ko"),
     ("Google 뉴스 스포츠", "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=ko&gl=KR&ceid=KR:ko"),
     ("연합뉴스 최신", "https://www.yna.co.kr/rss/news.xml"),
+    ("연합뉴스 정치", "https://www.yna.co.kr/rss/politics.xml"),
+    ("연합뉴스 경제", "https://www.yna.co.kr/rss/economy.xml"),
+    ("연합뉴스 사회", "https://www.yna.co.kr/rss/society.xml"),
+    ("연합뉴스 국제", "https://www.yna.co.kr/rss/international.xml"),
+    ("연합뉴스 문화", "https://www.yna.co.kr/rss/culture.xml"),
+    ("연합뉴스 연예", "https://www.yna.co.kr/rss/entertainment.xml"),
+    ("연합뉴스 스포츠", "https://www.yna.co.kr/rss/sports.xml"),
     ("정책브리핑", "https://www.korea.kr/rss/policy.xml"),
 ]
 
@@ -28,9 +35,12 @@ def _clean(s: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(_TAG.sub(" ", s or ""))).strip()
 
 
-def collect(hours: int = 30, per_feed: int = 40) -> tuple[list[dict], list[str]]:
-    """최근 hours 시간 내 기사 목록과 실패한 피드 이름을 돌려준다."""
-    since = datetime.now(timezone.utc) - timedelta(hours=hours)
+KST = timezone(timedelta(hours=9))
+
+
+def collect(date: str | None = None, per_feed: int = 60) -> tuple[list[dict], list[str]]:
+    """실행한 날짜(KST, YYYY-MM-DD)에 발행된 기사만 모은다. 발행 시각이 없는 기사는 제외."""
+    date = date or datetime.now(KST).strftime("%Y-%m-%d")
     items: list[dict] = []
     seen: set[str] = set()
     failed: list[str] = []
@@ -54,11 +64,12 @@ def collect(hours: int = 30, per_feed: int = 40) -> tuple[list[dict], list[str]]
             key = re.sub(r"\W", "", title)[:40]
             if key in seen:
                 continue
-            published = None
-            if e.get("published_parsed"):
-                published = datetime(*e.published_parsed[:6], tzinfo=timezone.utc)
-                if published < since:
-                    continue
+            stamp = e.get("published_parsed") or e.get("updated_parsed")
+            if not stamp:
+                continue
+            published = datetime(*stamp[:6], tzinfo=timezone.utc).astimezone(KST)
+            if published.strftime("%Y-%m-%d") != date:
+                continue
             seen.add(key)
             items.append({
                 "id": len(items) + 1,

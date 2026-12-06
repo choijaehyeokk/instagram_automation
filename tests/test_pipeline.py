@@ -56,7 +56,10 @@ def fake(monkeypatch):
     news = importlib.import_module("instagen.concepts.news_magazine")
     items = [{"id": i, "title": f"기사 {i}", "summary": "요약", "url": f"https://x/{i}", "publisher": "언론",
               "feed": "f", "published": ""} for i in range(1, 21)]
-    monkeypatch.setattr(news.collector, "collect", lambda hours=30: (items, []))
+    monkeypatch.setattr(news.collector, "collect", lambda date=None: (items, []))
+    monkeypatch.setattr(news.openverse, "search", lambda q, limit=3: [])
+    monkeypatch.setattr(news.stock, "pexels", lambda q, limit=3: [])
+    monkeypatch.setattr(news.stock, "unsplash", lambda q, limit=3: [])
 
 
 def test_news_auto_card_news(A, fake):
@@ -109,3 +112,25 @@ def test_mindset_auto_single(A, fake):
 def test_credit_line():
     a = ImageAsset(source="wikimedia", author="Kim", license="CC BY-SA 4.0")
     assert a.credit_line() == "사진: Kim / CC BY-SA 4.0 / Wikimedia Commons"
+
+
+def test_collector_keeps_only_run_date(monkeypatch):
+    from instagen.concepts.news_magazine import collector
+
+    rss = """<?xml version="1.0"?><rss><channel>
+    <item><title>오늘 기사 - 언론A</title><link>https://a/1</link><pubDate>Sun, 06 Dec 2026 01:00:00 GMT</pubDate></item>
+    <item><title>어제 기사 - 언론B</title><link>https://a/2</link><pubDate>Sat, 05 Dec 2026 10:00:00 GMT</pubDate></item>
+    <item><title>KST 자정 직후 - 언론C</title><link>https://a/3</link><pubDate>Sat, 05 Dec 2026 15:30:00 GMT</pubDate></item>
+    <item><title>날짜 없음 - 언론D</title><link>https://a/4</link></item>
+    </channel></rss>"""
+
+    class R:
+        content = rss.encode()
+
+        def raise_for_status(self):
+            pass
+
+    monkeypatch.setattr(collector, "FEEDS", [("테스트", "https://feed")])
+    monkeypatch.setattr(collector.requests, "get", lambda *a, **k: R())
+    items, failed = collector.collect(date="2026-12-06")
+    assert [i["title"] for i in items] == ["오늘 기사", "KST 자정 직후"] and not failed

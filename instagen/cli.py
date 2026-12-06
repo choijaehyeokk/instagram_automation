@@ -24,6 +24,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("app", help="작업 화면 실행")
     sub.add_parser("accounts", help="계정 목록")
+    f = sub.add_parser("fonts", help="카드뉴스용 무료 폰트 내려받기 / 목록")
+    f.add_argument("--list", action="store_true", help="목록과 설치 여부만 표시")
+    f.add_argument("keys", nargs="*", help="받을 폰트 키 (비우면 전체)")
 
     a = sub.add_parser("auto", help="자동 생성")
     a.add_argument("--account", required=True)
@@ -65,6 +68,17 @@ def main(argv: list[str] | None = None) -> None:
         elif args.cmd == "accounts":
             for a in acc_mod.list_accounts():
                 print(f"{a.id:16s} {a.name:10s} [{a.concept}] {a.handle}  레퍼런스 {len(a.references())}장")
+        elif args.cmd == "fonts":
+            from instagen.core import fonts
+            from instagen.core.font_catalog import CATALOG
+
+            if args.list:
+                for k, c in CATALOG.items():
+                    mark = "✓" if fonts.installed(k) else " "
+                    print(f"{mark} {k:14s} {c['category']:4s} {c['label']}")
+            else:
+                done = fonts.download(args.keys or None)
+                print(f"✓ 설치된 폰트 {len(done)}종 → {fonts.FONT_DIR}")
         elif args.cmd == "auto":
             c = concept_for(_account(args.account), sample=args.sample)
             outs = c.run()

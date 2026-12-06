@@ -24,6 +24,8 @@ from instagen.concepts.mindset.post_types import BY_KEY, TYPES  # noqa: E402
 from instagen.core.images.local import EXTS  # noqa: E402
 from instagen.core.llm import LLMError  # noqa: E402
 from instagen.core.models import ImageAsset, Post, Slide  # noqa: E402
+from instagen.core import fonts  # noqa: E402
+from instagen.core.font_catalog import CATALOG  # noqa: E402
 from instagen.core.template import LAYOUTS, TREATMENTS  # noqa: E402
 
 st.set_page_config(page_title="카드뉴스 스튜디오", page_icon="📰", layout="wide")
@@ -45,6 +47,24 @@ THEMES = ["#0F172A", "#000000", "#1E3A8A", "#14532D", "#7F1D1D", "#312E81", "#FF
 def has_api_credentials() -> bool:
     return bool(os.getenv("ANTHROPIC_API_KEY") or os.getenv("ANTHROPIC_AUTH_TOKEN")
                 or Path.home().joinpath(".config", "anthropic").exists())
+
+
+@st.cache_data(show_spinner=False)
+def font_preview(title_key: str, body_key: str, accent: str) -> bytes:
+    """선택한 제목/본문 폰트 미리보기 이미지."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    im = Image.new("RGB", (900, 230), "#0A0A0A")
+    d = ImageDraw.Draw(im)
+    with fonts.using(title_key, body_key):
+        d.text((36, 30), "오늘의 이슈, 한눈에", font=fonts.font("heavy", 68), fill="#FFFFFF")
+        d.rectangle([36, 122, 116, 128], fill=accent)
+        d.text((36, 148), "카드뉴스 본문은 이렇게 보입니다. 1234 ABC", font=fonts.font("regular", 36), fill="#D4D4D4")
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return buf.getvalue()
 
 
 # ------------------------------------------------------------------ 계정 / 배치
@@ -129,6 +149,11 @@ with st.sidebar:
         if acc.concept == "news":
             o["count"] = st.number_input("자동생성 시 이슈 수", 1, 20, int(o.get("count", 10)))
             o["web_search"] = st.checkbox("웹 검색으로 사실 확인", bool(o.get("web_search", True)))
+            o["press_images"] = st.checkbox(
+                "언론사 기사 사진도 사용 (저작권 주의)", bool(o.get("press_images", False)),
+                help="무료·공공 사진을 못 찾을 때만 기사 대표 이미지를 씁니다. 언론사 사진은 저작권이 있어 "
+                     "게시 전 사용 허락을 확인해야 합니다.")
+            st.caption("자동생성은 실행한 날(KST) 발행된 기사만 가져옵니다.")
         else:
             o["per_type"] = st.number_input("Type당 후보 수", 1, 10, int(o.get("per_type", 3)))
             o["pick"] = st.number_input("하루 올릴 개수", 1, 20, int(o.get("pick", 5)))
@@ -174,10 +199,31 @@ with st.sidebar:
                               format_func=lambda k: LAYOUTS[k])
         treatment = c2.selectbox("사진 처리", list(TREATMENTS), index=list(TREATMENTS).index(s.treatment),
                                  format_func=lambda k: TREATMENTS[k])
+        st.markdown("**폰트**")
+        font_keys = list(CATALOG)
+        have = set(fonts.installed_keys())
+
+        def _flabel(k):
+            c = CATALOG[k]
+            return f"{c['label']} · {c['category']}" + ("" if k in have else "  (미설치)")
+
         c1, c2 = st.columns(2)
-        font_kind = c1.selectbox("글꼴 스타일", ["bold", "serif"], index=0 if s.font != "serif" else 1,
-                                 format_func=lambda k: "고딕 (기본 산세리프)" if k == "bold" else "명조 (세리프)")
-        align = c2.selectbox("정렬", ["left", "center"], index=0 if s.align == "left" else 1,
+        font_title = c1.selectbox("제목 폰트", font_keys, format_func=_flabel,
+                                  index=font_keys.index(s.font_title) if s.font_title in font_keys else 0)
+        font_body = c2.selectbox("본문 폰트", font_keys, format_func=_flabel,
+                                 index=font_keys.index(s.font_body) if s.font_body in font_keys else 0)
+        missing = [k for k in font_keys if k not in have]
+        if missing:
+            st.caption(f"무료 폰트 {len(font_keys)}종 중 {len(missing)}종이 아직 설치되지 않았습니다. "
+                       "미설치 폰트는 기본 고딕으로 대체됩니다.")
+            if st.button(f"⬇️ 무료 폰트 전체 내려받기 ({len(missing)}종)", use_container_width=True):
+                with st.spinner("폰트 내려받는 중…"):
+                    fonts.download(missing, log=lambda m: None)
+                st.rerun()
+        if font_title in have or font_body in have:
+            st.image(font_preview(font_title, font_body, accent), use_container_width=True)
+        c1, c2 = st.columns(2)
+        align = c1.selectbox("정렬", ["left", "center"], index=0 if s.align == "left" else 1,
                              format_func=lambda k: "왼쪽" if k == "left" else "가운데")
         headline_size = st.slider("제목 글자 크기", 44, 120, s.headline_size)
         c1, c2, c3 = st.columns(3)
@@ -199,7 +245,7 @@ with st.sidebar:
                 lp.write_bytes(logo.getvalue())
                 logo_path = str(lp)
             save_style(layout=layout, treatment=treatment, accent=accent, text_color=text_color, sub_color=sub_color,
-                       headline_size=headline_size, overlay=overlay, body_overlay=body_overlay, font=font_kind,
+                       headline_size=headline_size, overlay=overlay, body_overlay=body_overlay, font_title=font_title, font_body=font_body,
                        align=align, show_category=show_category, show_label=show_label, show_index=show_index,
                        show_date=show_date, show_credit=show_credit, show_swipe=show_swipe,
                        bg_mode=bg_mode or s.bg_mode, bg_color=bg_color, logo_pos=logo_pos or s.logo_pos,
