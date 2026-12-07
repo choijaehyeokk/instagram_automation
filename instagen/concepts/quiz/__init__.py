@@ -127,10 +127,15 @@ def question(spec: dict, i: int, handle: str, logo: str, reveal: bool = False) -
     d.text((M, 300), f"{i + 1}.", font=nf, fill=NAVY)
     kind = "객관식" if q.get("choices") else "주관식"
     tag = f"{q.get('field', '')} · {q.get('level', '')} · {kind}"
-    tf = _f("bold", 30)
-    tx = M + nf.getlength(f"{i + 1}.") + 30
-    d.rounded_rectangle((tx, 330, tx + tf.getlength(tag) + 44, 386), radius=10, outline=NAVY, width=2)
-    d.text((tx + 22, 340), tag, font=tf, fill=NAVY)
+    # 태그를 번호 글자 높이에 맞춰 세로 가운데 정렬
+    nb = d.textbbox((M, 300), f"{i + 1}.", font=nf)
+    cy, nh = (nb[1] + nb[3]) / 2, nb[3] - nb[1]
+    tf = _f("bold", 42)
+    tb = d.textbbox((0, 0), tag, font=tf)
+    bh = max(nh, tb[3] - tb[1] + 36)
+    tx = nb[2] + 28
+    d.rounded_rectangle((tx, cy - bh / 2, tx + tb[2] - tb[0] + 56, cy + bh / 2), radius=14, outline=NAVY, width=3)
+    d.text((tx + 28 - tb[0], cy - (tb[1] + tb[3]) / 2), tag, font=tf, fill=NAVY)
     f, lines = D.fit(str(q.get("q", "")), SERIF, "black", 70, D.W - 2 * M, 4, 44)
     y = D.text_block(d, (M, 450), lines, f, NAVY, spacing=1.36)
     choices = q.get("choices") or []
@@ -228,7 +233,7 @@ class QuizConcept(SpecConcept):
     name = "quiz"
     description = "상식 퀴즈 릴스 (5문항, 객관식·주관식)"
     sample_file = "quiz.json"
-    REEL_VER = "1"
+    REEL_VER = "2"
     light = True
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
