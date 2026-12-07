@@ -63,24 +63,95 @@ def level_of(spec: dict) -> tuple[str, int, str]:
     return tier_label(lv) if lv in TIERS else lv, int(spec.get("seconds") or sec), col
 
 
-@lru_cache(maxsize=1)
+BG_STYLES = {"stage": "무대 조명", "rings": "네온 링", "minimal": "미니멀", "stars": "별 + 격자 (처음 버전)"}
+_style = ["stage"]   # 계정 설정에 따라 바뀜 (set_bg_style)
+
+
+def set_bg_style(style: str) -> None:
+    _style[0] = style if style in BG_STYLES else "stage"
+
+
 def _bg() -> Image.Image:
-    img = Image.new("RGBA", (D.W, D.H), BG)
-    glow = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
-    g = ImageDraw.Draw(glow)
-    g.ellipse((-200, 300, D.W + 200, 1500), fill=(88, 40, 160, 120))
-    g.ellipse((200, 1300, D.W - 200, 1900), fill=(120, 50, 200, 70))
-    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(160)))
-    d = ImageDraw.Draw(img)
-    for x in range(0, D.W, 90):
-        d.line((x, 0, x, D.H), fill="#160E26", width=1)
-    for y in range(0, D.H, 90):
-        d.line((0, y, D.W, y), fill="#160E26", width=1)
-    rnd = random.Random(3)
-    for _ in range(90):
-        x, y, r = rnd.randint(0, D.W), rnd.randint(0, D.H), rnd.choice([1, 1, 2, 2, 3])
-        a = rnd.randint(60, 180)
-        d.ellipse((x - r, y - r, x + r, y + r), fill=(220, 200, 255, a))
+    return _bg_of(_style[0])
+
+
+def _vignette(img: Image.Image, strength: int = 200) -> None:
+    m = Image.new("L", (D.W // 8, D.H // 8), 0)
+    ImageDraw.Draw(m).ellipse((-30, -20, D.W // 8 + 30, D.H // 8 + 20), fill=255)
+    m = m.filter(ImageFilter.GaussianBlur(18)).resize((D.W, D.H))
+    dark = Image.new("RGBA", (D.W, D.H), (0, 0, 0, strength))
+    dark.putalpha(Image.eval(m, lambda v: int((255 - v) * strength / 255)))
+    img.alpha_composite(dark)
+
+
+def _grain(img: Image.Image, amount: int = 10) -> None:
+    rnd = random.Random(5)
+    n = Image.new("L", (D.W // 2, D.H // 2))
+    n.putdata([128 + rnd.randint(-amount, amount) for _ in range(n.width * n.height)])
+    n = n.resize((D.W, D.H))
+    layer = Image.merge("RGBA", (n, n, n, Image.new("L", (D.W, D.H), 14)))
+    img.alpha_composite(layer)
+
+
+@lru_cache(maxsize=4)
+def _bg_of(style: str) -> Image.Image:
+    if style == "stars":
+        img = Image.new("RGBA", (D.W, D.H), BG)
+        glow = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+        g = ImageDraw.Draw(glow)
+        g.ellipse((-200, 300, D.W + 200, 1500), fill=(88, 40, 160, 120))
+        g.ellipse((200, 1300, D.W - 200, 1900), fill=(120, 50, 200, 70))
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(160)))
+        d = ImageDraw.Draw(img)
+        for x in range(0, D.W, 90):
+            d.line((x, 0, x, D.H), fill="#160E26", width=1)
+        for y in range(0, D.H, 90):
+            d.line((0, y, D.W, y), fill="#160E26", width=1)
+        rnd = random.Random(3)
+        for _ in range(90):
+            x, y, r = rnd.randint(0, D.W), rnd.randint(0, D.H), rnd.choice([1, 1, 2, 2, 3])
+            d.ellipse((x - r, y - r, x + r, y + r), fill=(220, 200, 255, rnd.randint(60, 180)))
+        return img
+    if style == "minimal":
+        img = D.vgradient((D.W, D.H), "#1B0E35", "#06040B").convert("RGBA")
+        glow = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse((140, 380, D.W - 140, 1200), fill=(110, 60, 200, 60))
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(200)))
+        _grain(img, 8)
+        _vignette(img, 150)
+        return img
+    if style == "rings":
+        img = D.vgradient((D.W, D.H), "#120922", "#05030A").convert("RGBA")
+        cx, cy = D.W / 2, 1560
+        layer = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        for k in range(1, 16):
+            r = 170 + k * 95
+            a = max(8, 70 - k * 4)
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=(168, 85, 247, a), width=2)
+        img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(1.2)))
+        glow = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+        ImageDraw.Draw(glow).ellipse((cx - 420, cy - 420, cx + 420, cy + 420), fill=(140, 60, 230, 70))
+        img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(160)))
+        _grain(img, 6)
+        _vignette(img, 120)
+        return img
+    # stage: 서바이벌 두뇌 게임 무대 — 위에서 떨어지는 보라 조명 두 줄기 + 바닥 반사
+    img = D.vgradient((D.W, D.H), "#0B0616", "#030206").convert("RGBA")
+    beams = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(beams)
+    for x0, x1 in ((-80, 520), (D.W + 80, D.W - 520)):
+        d.polygon([(x0 - 40, -40), (x0 + 80 if x0 < 0 else x0 - 80, -40), (x1 + 160 if x0 < 0 else x1 - 160, D.H * 0.78),
+                   (x1 - 160 if x0 < 0 else x1 + 160, D.H * 0.78)], fill=(150, 80, 240, 46))
+    img.alpha_composite(beams.filter(ImageFilter.GaussianBlur(50)))
+    floor = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+    ImageDraw.Draw(floor).ellipse((60, 1330, D.W - 60, 1800), fill=(130, 60, 220, 90))
+    img.alpha_composite(floor.filter(ImageFilter.GaussianBlur(110)))
+    top = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+    ImageDraw.Draw(top).ellipse((260, -260, D.W - 260, 260), fill=(200, 150, 255, 70))
+    img.alpha_composite(top.filter(ImageFilter.GaussianBlur(120)))
+    _grain(img, 7)
+    _vignette(img, 140)
     return img
 
 
@@ -423,6 +494,9 @@ class TimeAttackConcept(SpecConcept):
                     for p in spec.get("problems") or []]
         return super().dedupe_keys(post)
 
+    def reel_version(self) -> str:
+        return f"{super().reel_version()}-{self.account.options.get('bg', 'stage')}"
+
     def card_paths(self, post: Post) -> list[Path]:
         if self.is_iq(post):
             n = len(post.extra["spec"].get("problems") or [])
@@ -430,6 +504,7 @@ class TimeAttackConcept(SpecConcept):
         return [self.card_path(post, k) for k in (1, 2, 3)]
 
     def frames(self, post: Post):
+        set_bg_style(self.account.options.get("bg", "stage"))
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
         if self.is_iq(post):
             out = [iq_intro(spec, h, lg)]
@@ -442,6 +517,7 @@ class TimeAttackConcept(SpecConcept):
         return [intro(spec, h, lg), _ring(problem(spec, h, lg), 1.0, sec, col), problem(spec, h, lg, reveal=True)]
 
     def scenes(self, post: Post):
+        set_bg_style(self.account.options.get("bg", "stage"))
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
         if self.is_iq(post):
             sc = [(3.0, iq_intro(spec, h, lg))]
