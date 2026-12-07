@@ -397,7 +397,7 @@ def test_timeattack_iq_test(A):
     from instagen.concepts import concept_for
 
     c = concept_for(A.first_of("timeattack"), sample=True)
-    p = c.iq_test(130, 3)[0]
+    p = c.iq_test(135, 3)[0]
     c.render_one(p)
     assert c.is_iq(p) and len(c.card_paths(p)) == 2 * 3 + 2
     assert all(x.exists() for x in c.card_paths(p))

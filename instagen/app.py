@@ -150,8 +150,10 @@ def spec_settings(acc) -> None:
         st.image(s.logo_path, width=110)
     o["count"] = st.number_input("한 번에 만들 게시물 수", 1, 20, int(o.get("count", 3)))
     if acc.concept == "timeattack":
+        from instagen.concepts.timeattack import TIERS, tier_label
+
         o["levels"] = st.multiselect("난이도 (비우면 전체)", TA_LEVELS, default=[x for x in o.get("levels", []) if x in TA_LEVELS],
-                                     help="EASY 10초 · NORMAL 20초 · HARD 30초 · EXTREME 60초")
+                                     format_func=lambda k: f"{tier_label(k)} ({TIERS[k][2]}초)")
     if acc.concept == "quiz":
         o["round_start"] = st.number_input("회차 시작 번호", 1, 9999, int(o.get("round_start", 1)))
     copy_tone = st.text_area("스타일 샘플 (글 톤 예시, 선택)", s.copy_tone, height=100)
@@ -219,13 +221,15 @@ def spec_generate(acc) -> None:
     if acc.concept == "timeattack":
         st.divider()
         st.markdown("**🧠 IQ 테스트 만들기**")
-        st.caption("목표 IQ를 고르면 그 수준의 문제 여러 개를 릴스 1편으로 묶습니다. "
+        st.caption("목표 수준을 고르면 그 수준의 문제 여러 개를 릴스 1편으로 묶습니다. "
                    "인트로 → (문제 + 타이머 → 정답·풀이) × N → 결과. 자세한 풀이는 본문에. API 1회.")
         i1, i2 = st.columns(2)
-        iq = i1.selectbox("목표 IQ", [110, 120, 130, 140, 150], index=2, format_func=lambda v: f"IQ {v} 이상",
-                          key=f"iq_{acc.id}")
+        from instagen.concepts.timeattack import TIERS, iq_key, tier_label
+
+        iq = i1.selectbox("목표 수준", [t[1] for t in TIERS.values()], index=2,
+                          format_func=lambda v: f"{tier_label(iq_key(v))} ({TIERS[iq_key(v)][2]}초)", key=f"iq_{acc.id}")
         iq_n = i2.number_input("문제 수", 2, 10, 5, key=f"iq_n_{acc.id}")
-        if st.button(f"🧠 IQ {iq}+ 테스트 만들기", use_container_width=True, key=f"iq_go_{acc.id}"):
+        if st.button(f"🧠 {tier_label(iq_key(iq))} 테스트 만들기", use_container_width=True, key=f"iq_go_{acc.id}"):
             def iq_job(log):
                 c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "iq"), sample=sample, log=log)
                 for p in c.iq_test(int(iq), int(iq_n), topic):

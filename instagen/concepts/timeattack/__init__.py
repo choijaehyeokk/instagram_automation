@@ -30,20 +30,37 @@ PANEL = (70, 470, D.W - 70, 1290)
 RING = (D.W // 2, 1560, 170)
 
 
-IQ_SECONDS = {110: 20, 120: 25, 130: 30, 140: 40, 150: 50}
+# 화면에 보이는 난이도 이름 (내부 키 EASY~EXTREME는 그대로). IQ 테스트도 같은 4단계를 쓴다.
+TIERS = {  # key: (등급, IQ, 초)
+    "EASY": ("일반인", 100, 10), "NORMAL": ("상위 10%", 120, 20),
+    "HARD": ("상위 1%", 135, 30), "EXTREME": ("멘사급", 145, 60),
+}
 IQ_COLOR = "#FACC15"
 
 
+def tier_label(key: str, short: bool = False) -> str:
+    name, iq, _ = TIERS.get(key, TIERS["EASY"])
+    plus = "+" if key == "EXTREME" else ""
+    return f"IQ {iq}{plus}" if short else f"{name} · IQ {iq}{plus}"
+
+
+def iq_key(iq: int) -> str:
+    """가장 가까운 등급 (예: 130 → HARD)."""
+    iq = int(iq)
+    return min(TIERS, key=lambda k: (abs(TIERS[k][1] - iq), -TIERS[k][1]))
+
+
 def iq_seconds(iq: int) -> int:
-    return IQ_SECONDS.get(int(iq), 30 if int(iq) < 140 else 45)
+    return TIERS[iq_key(iq)][2]
 
 
 def level_of(spec: dict) -> tuple[str, int, str]:
     lv = str(spec.get("level", "EASY")).upper()
     sec, col = LEVELS.get(lv, LEVELS["EASY"])
     if spec.get("iq"):
-        return f"IQ {spec['iq']}+", int(spec.get("seconds") or iq_seconds(spec["iq"])), IQ_COLOR
-    return lv, int(spec.get("seconds") or sec), col
+        k = iq_key(spec["iq"])
+        return tier_label(k), int(spec.get("seconds") or iq_seconds(spec["iq"])), LEVELS[k][1]
+    return tier_label(lv) if lv in TIERS else lv, int(spec.get("seconds") or sec), col
 
 
 @lru_cache(maxsize=1)
@@ -242,17 +259,20 @@ def intro(spec: dict, handle: str, logo: str) -> Image.Image:
         img.alpha_composite(lg, (D.W // 2 - 130, 220))
     _glow_center(img, 560, "TIME ATTACK", D.font(FONT, "black", 120), NEON_L, blur=22)
     d = ImageDraw.Draw(img)
-    D.center_text(d, D.W / 2, 740, "LEVEL", D.font(FONT, "bold", 44), DIM)
-    _glow_center(img, 800, lv, D.font(FONT, "black", 170), col, blur=26)
+    key = str(spec.get("level", "EASY")).upper()
+    D.center_text(d, D.W / 2, 735, "LEVEL", D.font(FONT, "bold", 44), DIM)
+    _glow_center(img, 790, TIERS.get(key, TIERS["EASY"])[0], D.font(FONT, "black", 150), col, blur=26)
+    d = ImageDraw.Draw(img)
+    D.center_text(d, D.W / 2, 965, tier_label(key, short=True), D.font(FONT, "black", 56), col)
     # 제한시간 링(가득)
     img = _ring(img, 1.0, sec, col)
     d = ImageDraw.Draw(img)
     cat = str(spec.get("category") or KINDS.get(spec.get("kind", ""), ""))
     cf = D.font(FONT, "bold", 36)
     w = cf.getlength(cat) + 60
-    d.rounded_rectangle((D.W / 2 - w / 2, 1050, D.W / 2 + w / 2, 1120), radius=35, outline=NEON, width=3)
-    D.center_text(d, D.W / 2, 1064, cat, cf, NEON_L)
-    D.center_text(d, D.W / 2, 1190, f"{sec}초 안에 풀어봐", D.font(FONT, "black", 72), WHITE)
+    d.rounded_rectangle((D.W / 2 - w / 2, 1070, D.W / 2 + w / 2, 1140), radius=35, outline=NEON, width=3)
+    D.center_text(d, D.W / 2, 1084, cat, cf, NEON_L)
+    D.center_text(d, D.W / 2, 1200, f"{sec}초 안에 풀어봐", D.font(FONT, "black", 72), WHITE)
     D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
     return img.convert("RGB")
 
@@ -265,11 +285,14 @@ def iq_intro(spec: dict, handle: str, logo: str) -> Image.Image:
     lg = D.logo_circle(logo, 220)
     if lg:
         img.alpha_composite(lg, (D.W // 2 - 110, 200))
-    _glow_center(img, 470, "IQ TEST", D.font(FONT, "black", 110), NEON_L, blur=22)
-    _glow_center(img, 610, f"{iq}+", D.font(FONT, "black", 260), IQ_COLOR, blur=30)
+    key = iq_key(iq)
+    name, tiq, _ = TIERS[key]
+    col = LEVELS[key][1]
+    _glow_center(img, 460, "IQ TEST", D.font(FONT, "black", 110), NEON_L, blur=22)
+    _glow_center(img, 600, f"{tiq}{'+' if key == 'EXTREME' else ''}", D.font(FONT, "black", 240), col, blur=30)
     d = ImageDraw.Draw(img)
-    D.center_text(d, D.W / 2, 930, f"IQ {iq} 이상 수준 문제 {len(probs)}개", D.font(FONT, "black", 64), WHITE)
-    D.center_text(d, D.W / 2, 1030, f"문제당 {sec}초 · 전부 맞히면 IQ {iq}+", D.font(FONT, "bold", 42), DIM)
+    D.center_text(d, D.W / 2, 880, f"{name} 테스트 · 문제 {len(probs)}개", D.font(FONT, "black", 64), WHITE)
+    D.center_text(d, D.W / 2, 980, f"문제당 {sec}초 · 전부 맞히면 {tier_label(key)}", D.font(FONT, "bold", 40), DIM)
     cats = " · ".join(dict.fromkeys(str(p.get("category") or KINDS.get(p.get("kind", ""), "")) for p in probs))
     cf = D.font(FONT, "bold", 34)
     w = cf.getlength(cats) + 60
@@ -297,9 +320,12 @@ def iq_result(spec: dict, handle: str, logo: str) -> Image.Image:
         d.text((D.W - 150 - af.getlength(a), y + 20), a, font=af, fill=IQ_COLOR)
     y = top + len(probs) * rh + 60
     n = len(probs)
-    for k, (cnt, txt) in enumerate([(n, f"IQ {iq}+"), (max(0, n - 1), f"IQ {iq - 10}+"), (max(0, n - 2), f"IQ {iq - 20}+")]):
-        D.center_text(d, D.W / 2, y + k * 76, f"{cnt}개 정답  →  {txt}", D.font(FONT, "black" if k == 0 else "bold", 48 if k == 0 else 40),
-                      IQ_COLOR if k == 0 else WHITE)
+    keys = list(TIERS)
+    at = keys.index(iq_key(iq))
+    rows = [(max(0, n - k), keys[at - k]) for k in range(min(3, at + 1)) if n - k > 0]
+    for k, (cnt, key) in enumerate(rows):
+        D.center_text(d, D.W / 2, y + k * 76, f"{cnt}개 정답  →  {tier_label(key)}",
+                      D.font(FONT, "black" if k == 0 else "bold", 46 if k == 0 else 38), LEVELS[key][1] if k == 0 else WHITE)
     D.center_text(d, D.W / 2, D.H - 250, "재미로 보는 기준 · 자세한 풀이는 본문에", D.font(FONT, "bold", 32), DIM)
     D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
     return img.convert("RGB")
@@ -310,7 +336,7 @@ def iq_sub(spec: dict, i: int) -> dict:
     probs = spec.get("problems") or []
     p = dict(probs[i])
     p["iq"] = spec.get("iq", 130)
-    p["badge"] = f"IQ {p['iq']}+  ·  {i + 1}/{len(probs)}"
+    p["badge"] = f"{tier_label(iq_key(p['iq']))}  ·  {i + 1}/{len(probs)}"
     return p
 
 
@@ -350,17 +376,17 @@ class TimeAttackConcept(SpecConcept):
     def prompt_vars(self, count: int, topic: str) -> dict:
         lv = self.account.options.get("levels") or list(LEVELS)
         mix = " (HARD·EXTREME 위주, EASY·NORMAL은 간간이)" if len(lv) == len(LEVELS) else " 중에서"
-        return {"levels": ", ".join(f"{x} {LEVELS[x][0]}초" for x in lv if x in LEVELS) + mix}
+        return {"levels": ", ".join(f"{x}({tier_label(x)}) {LEVELS[x][0]}초" for x in lv if x in LEVELS) + mix}
 
     def post_from(self, pid: str, d: dict) -> Post:
         p = super().post_from(pid, d)
         lv, sec, _ = level_of(p.extra["spec"])
-        p.category = lv
+        p.category = lv.split(" · ")[0]
         p.subline = f"{sec}초"
         return p
 
     # ---------- IQ 테스트 (기존 생성과 별도) ----------
-    def iq_test(self, iq: int = 130, n: int = 5, topic: str = "") -> list[Post]:
+    def iq_test(self, iq: int = 135, n: int = 5, topic: str = "") -> list[Post]:
         """목표 IQ 수준의 문제 n개를 릴스 1편으로 묶는다. API 1회."""
         from instagen.concepts.spec_base import SAMPLES
         from instagen.core.models import load_json
@@ -370,7 +396,8 @@ class TimeAttackConcept(SpecConcept):
         else:
             self.log(f"IQ {iq}+ 테스트 문제 {n}개 작성 중… (API 1회)")
             recent = "\n".join(f"- {r}" for r in self._recent()) or "- (없음)"
-            items = self._llm_posts(prompts.IQ_USER.format(iq=iq, n=n, sec=iq_seconds(iq), topic=topic or "(자유)",
+            items = self._llm_posts(prompts.IQ_USER.format(iq=iq, n=n, sec=iq_seconds(iq), tier=tier_label(iq_key(iq)),
+                                                           topic=topic or "(자유)",
                                                            recent=recent), False)[:1]
         posts = self.load()
         for d in items:
@@ -378,9 +405,9 @@ class TimeAttackConcept(SpecConcept):
             spec["mode"], spec["iq"] = "iq", int(spec.get("iq") or iq)
             for pr in spec.get("problems") or []:
                 pr.setdefault("seconds", iq_seconds(spec["iq"]))
-            spec.setdefault("title", f"IQ {spec['iq']}+ 테스트")
+            spec.setdefault("title", f"{tier_label(iq_key(spec['iq']))} 테스트")
             p = self.post_from(f"{len(posts) + 1:02d}", d)
-            p.category, p.subline = f"IQ {spec['iq']}+", f"{len(spec.get('problems') or [])}문제"
+            p.category, p.subline = tier_label(iq_key(spec["iq"])), f"{len(spec.get('problems') or [])}문제"
             posts.append(p)
         self.save(posts)
         return posts
