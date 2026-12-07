@@ -148,7 +148,6 @@ def spec_settings(acc) -> None:
     logo = st.file_uploader("프로필 로고 (PNG, 원형으로 잘려 들어감)", type=IMG_TYPES, key=f"logo_{acc.id}")
     if s.logo_path and Path(s.logo_path).exists():
         st.image(s.logo_path, width=110)
-    o["count"] = st.number_input("한 번에 만들 게시물 수", 1, 20, int(o.get("count", 3)))
     if acc.concept == "timeattack":
         from instagen.concepts.timeattack import TIERS, tier_label
 
@@ -201,7 +200,16 @@ def spec_generate(acc) -> None:
             run_job("만드는 중…", job)
         return
     c1, c2 = st.columns([1, 2])
-    n = c1.number_input("개수", 1, 20, int(acc.options.get("count", 3)), key=f"spec_n_{acc.id}")
+    nk = f"spec_n_{acc.id}"
+
+    def _on_count(nk=nk):
+        a = A.load(acc.id)
+        a.options["count"] = int(ss[nk])
+        a.save()
+
+    label = {"factual": "이미지 수", "quiz": "회차 수 (릴스 편 수)", "timeattack": "문제 수 (릴스 편 수)"}[acc.concept]
+    n = c1.number_input(label, 1, 20, int(acc.options.get("count", 3)), key=nk, on_change=_on_count,
+                        help="바꾸면 바로 저장돼서 다음에도 이 값으로 시작해요.")
     topic = c2.text_input("주제·분야 (선택)", key=f"spec_topic_{acc.id}",
                           placeholder={"factual": "예: 한국 vs 세계 커피 소비량", "quiz": "예: 역사·과학 위주",
                                        "timeattack": "예: 도형 방정식만"}[acc.concept])
