@@ -367,7 +367,7 @@ def test_mindset_always_finds_a_photo(A, fake, monkeypatch, tmp_path):
     Image.new("RGB", (900, 1200), "gray").save(photo)
 
     def fake_search(q, limit=5):
-        if q != "boxer training dark":
+        if q != "empty desk":
             return []
         return [ImageAsset(url=f"https://x/{q}.jpg", source="openverse", license="CC BY", query=q)]
 
@@ -382,9 +382,9 @@ def test_mindset_always_finds_a_photo(A, fake, monkeypatch, tmp_path):
     monkeypatch.setattr(M, "download", fake_download)
     monkeypatch.setattr(M, "POOL", tmp_path / "none")
     c = concept_for(A.first_of("mindset"))
-    p = Post(id="01", concept="mindset", headline="지쳤다", caption="", category="discipline", image_query="nothing here")
+    p = Post(id="01", concept="mindset", headline="지쳤다", caption="", category="discipline", image_query="clock ticking dark | empty desk")
     c._attach_cover(p)
-    assert p.image.path and p.image.query == "boxer training dark"
+    assert p.image.path and p.image.query == "empty desk"
     monkeypatch.setattr(M.openverse, "search", lambda q, limit=5: [])   # 이제 아무 데서도 못 찾음
     p2 = Post(id="02", concept="mindset", headline="그래도 한다", caption="", category="discipline", image_query="x")
     c._attach_cover(p2)

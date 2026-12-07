@@ -17,11 +17,10 @@ from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_j
 from instagen.core.template import StyleSpec
 
 SAMPLES = ROOT / "instagen" / "samples"
-# 검색어로 못 찾을 때 쓰는 기본 검색어: 강한 남자 · 강인한 멘탈 · 집중
+# 글귀 검색어·Type 키워드로 다 못 찾을 때만 쓰는 분위기용 기본 검색어 (특정 인물·소재에 치우치지 않게)
 FALLBACK_QUERIES = (
-    "man training alone dark gym", "boxer training dark", "athlete focus black and white", "man lifting weights",
-    "runner night city", "man hoodie back dark", "fighter wrapping hands", "mountain climber summit",
-    "man silhouette sunrise", "athlete exhausted sweat",
+    "dark moody landscape", "empty road night", "silhouette window light", "mountain fog",
+    "city night lights", "stormy sea", "sunrise horizon", "rain window",
 )
 POOL = ROOT / "assets" / "mindset"
 
@@ -215,12 +214,17 @@ class MindsetConcept(Concept):
             if got:
                 sl.image = got
 
-    # ---------- 사진 찾기: 어떻게든 글귀에 맞는 강한 남자·멘탈 사진을 넣는다 ----------
+    # ---------- 사진 찾기: 글귀 느낌에 맞는 사진을 어떻게든 넣는다 ----------
     SOURCES = ("pexels", "pixabay", "unsplash", "openverse", "wikimedia")
 
     def _queries(self, post: Post | None, query: str) -> list[str]:
         t = BY_KEY.get(post.category) if post else None
-        qs = [q.strip() for q in query.split("|") if q.strip()]
+        qs = []
+        for q in (x.strip() for x in query.split("|") if x.strip()):
+            qs.append(q)                           # 글귀에 맞춘 검색어 그대로
+            words = q.split()
+            if len(words) > 2:
+                qs.append(" ".join(words[:2]))     # 너무 구체적이라 결과가 없으면 앞 두 단어로
         qs += list(t.image_keywords if t else ())
         qs += list(FALLBACK_QUERIES)
         return list(dict.fromkeys(qs))
@@ -240,7 +244,7 @@ class MindsetConcept(Concept):
         save_json(self._used_path, sorted(used)[-3000:])
 
     def _hunt(self, post: Post | None, query: str, name: str, salt: int = 0) -> ImageAsset | None:
-        """검색어 → Type 키워드 → 강한 남자·멘탈 기본 검색어 순서로, 모든 무료 사진 소스를 돌며 찾는다.
+        """글귀 검색어 → 짧게 줄인 검색어 → Type 키워드 → 분위기 기본 검색어 순서로, 모든 무료 사진 소스를 돌며 찾는다.
         다 막히면 예전에 받아둔 사진 보관함에서 고른다."""
         used = self._used()
         search = {"pexels": stock.pexels, "pixabay": stock.pixabay, "unsplash": stock.unsplash,

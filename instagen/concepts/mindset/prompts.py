@@ -36,7 +36,10 @@ SYSTEM = """당신은 자기계발/마인드셋 계정 'BECOMING.'(@becoming.for
   "저장해", "다시 보려면 저장", "팔로우", "공유" 같은 행동 유도 문구는 쓰지 않는다.
   본문은 물음표로 끝내지 않는다. 의견·느낀 점을 묻거나 공유·댓글을 유도하는 문장 금지.
 - hashtags: 10~15개, 한글 위주.
-- image_query: 사진 검색어 (영어 3~5단어, 흑백 처리됨). 체육관·트랙·복싱·후드 뒷모습·지친 운동선수·빈 경기장·밤거리처럼 얼굴이 크게 안 나오는 장면.
+- image_query: 이 문장의 내용·감정이 사진만 봐도 느껴지는 장면의 영어 검색어 3개를 | 로 구분 (각 2~4단어, 흑백 처리됨).
+  문장마다 다른 장면을 고른다. 예) 미루기 → "unmade bed morning | clock ticking dark | empty desk"
+  / 고독 → "man alone window rain | empty road night | lone tree fog" / 반복·노력 → "worn running shoes | chalk hands barbell | stairs climbing"
+  첫 번째가 가장 잘 맞는 것. 얼굴이 크게 나오는 사진은 피한다.
 - panel_query: 반전형일 때 아래 장면 사진 검색어 (위와 다른 장면), 아니면 빈 문자열.
 
 반드시 JSON만 출력:
