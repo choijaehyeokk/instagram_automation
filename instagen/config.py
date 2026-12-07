@@ -31,6 +31,7 @@ class Settings:
     news_use_web_search: bool = _bool("NEWS_USE_WEB_SEARCH", True)
     pexels_api_key: str = os.getenv("PEXELS_API_KEY", "")
     unsplash_access_key: str = os.getenv("UNSPLASH_ACCESS_KEY", "")
+    pixabay_api_key: str = os.getenv("PIXABAY_API_KEY", "")
     brand_news: str = os.getenv("BRAND_NEWS") or "@nowary.news"
     brand_mindset: str = os.getenv("BRAND_MINDSET") or "@becoming.forged"
     output_dir: Path = Path(os.getenv("OUTPUT_DIR") or ROOT / "output")

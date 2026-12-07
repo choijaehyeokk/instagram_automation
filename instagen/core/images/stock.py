@@ -48,3 +48,20 @@ def unsplash(query: str, limit: int = 8) -> list[ImageAsset]:
         except requests.RequestException:
             pass
     return out
+
+
+@guard("Pixabay")
+def pixabay(query: str, limit: int = 8) -> list[ImageAsset]:
+    """Pixabay (무료 키, 상업 이용 가능 · 출처 표기 의무 없음)."""
+    if not settings.pixabay_api_key:
+        return []
+    r = requests.get("https://pixabay.com/api/", params={
+        "key": settings.pixabay_api_key, "q": query[:100], "image_type": "photo", "orientation": "vertical",
+        "per_page": max(3, min(limit * 2, 50)), "safesearch": "true"}, headers={"User-Agent": UA}, timeout=20)
+    r.raise_for_status()
+    return [
+        ImageAsset(url=h.get("largeImageURL") or h.get("webformatURL", ""), page_url=h.get("pageURL", ""),
+                   source="pixabay", license="Pixabay License", author=h.get("user", ""), query=query,
+                   title=h.get("tags", ""))
+        for h in r.json().get("hits", [])[:limit]
+    ]

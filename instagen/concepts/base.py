@@ -79,21 +79,24 @@ class Concept(ABC):
 
     @staticmethod
     def no_question_ending(caption: str) -> str:
-        """본문이 질문·참여 유도 문장(의견? 공유해볼까요? 댓글로…)으로 끝나면 그 줄을 뺀다."""
-        lines = (caption or "").rstrip().split("\n")
+        """본문이 질문·참여 유도 문장(의견? 공유해볼까요? 댓글로…)으로 끝나면 그 줄을 빼고,
+        저장·팔로우 유도 문구(다시 보려면 저장, 저장해두세요, 팔로우…)는 어디에 있든 뺀다."""
+        cta = re.compile(r"저장해|다시 보려면|저장\s*[.!]?\s*$|팔로우")
+        lines = [ln for ln in (caption or "").rstrip().split("\n") if not cta.search(ln.strip())]
+        tags = []
+        while lines and (not lines[-1].strip() or lines[-1].strip().startswith("#")):
+            ln = lines.pop()
+            if ln.strip():
+                tags.insert(0, ln)
         pat = re.compile(r"(\?\s*[💬🙋👇🤔]*\s*$)|공유해|댓글|의견을|생각은|어떻게 생각|느낀 ?점|알려주세요|남겨주세요")
         while lines:
             last = lines[-1].strip()
-            if not last or last.startswith("#"):
-                if not last:
-                    lines.pop()
-                    continue
-                break
-            if pat.search(last):
+            if not last or pat.search(last):
                 lines.pop()
                 continue
             break
-        return "\n".join(lines).rstrip()
+        body = "\n".join(lines).rstrip()
+        return (body + ("\n\n" + "\n".join(tags) if tags else "")).strip()
 
     @staticmethod
     def _norm(s: str) -> str:

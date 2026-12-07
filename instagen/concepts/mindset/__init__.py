@@ -11,12 +11,18 @@ from instagen.concepts.mindset import prompts
 from instagen.concepts.mindset.quotes import QUOTES
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES
 from instagen.config import ROOT, settings
-from instagen.core.images import download, openverse, stock, wikimedia
+from instagen.core.images import download, fingerprint, openverse, stock, wikimedia
 from instagen.core.images.local import pick_from_pool
 from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
 from instagen.core.template import StyleSpec
 
 SAMPLES = ROOT / "instagen" / "samples"
+# 검색어로 못 찾을 때 쓰는 기본 검색어: 강한 남자 · 강인한 멘탈 · 집중
+FALLBACK_QUERIES = (
+    "man training alone dark gym", "boxer training dark", "athlete focus black and white", "man lifting weights",
+    "runner night city", "man hoodie back dark", "fighter wrapping hands", "mountain climber summit",
+    "man silhouette sunrise", "athlete exhausted sweat",
+)
 POOL = ROOT / "assets" / "mindset"
 
 
@@ -199,35 +205,105 @@ class MindsetConcept(Concept):
             return
         pq = (post.extra or {}).get("panel_query")
         if pq and (post.extra or {}).get("form") == "split":
-            found = self._find(pq, int(post.id) + 3)
-            if found:
-                try:
-                    post.extra["panel_image"] = asdict(download(found, self.dir / "images", f"{post.id}_panel"))
-                except Exception as e:  # noqa: BLE001
-                    self.log(f"다운로드 실패: {e}")
+            got = self._hunt(post, pq, f"{post.id}_panel", int(post.id) + 3 if post.id.isdigit() else 3)
+            if got:
+                post.extra["panel_image"] = asdict(got)
         for n, sl in enumerate(post.slides, 2):
             if sl.image.path or not sl.image_query:
                 continue
-            found = self._find(sl.image_query, n)
-            if found:
-                try:
-                    sl.image = download(found, self.dir / "images", f"{post.id}_{n}")
-                except Exception as e:  # noqa: BLE001
-                    self.log(f"다운로드 실패: {e}")
+            got = self._hunt(post, sl.image_query, f"{post.id}_{n}", n)
+            if got:
+                sl.image = got
 
-    def _find(self, query: str, salt: int):
-        for search in (stock.pexels, stock.unsplash, openverse.search, wikimedia.search):
-            try:
-                found = search(query, limit=5)
-            except Exception as e:  # noqa: BLE001
-                self.log(f"이미지 검색 실패: {e}")
-                continue
-            if found:
-                return found[salt % len(found)]
+    # ---------- 사진 찾기: 어떻게든 글귀에 맞는 강한 남자·멘탈 사진을 넣는다 ----------
+    SOURCES = ("pexels", "pixabay", "unsplash", "openverse", "wikimedia")
+
+    def _queries(self, post: Post | None, query: str) -> list[str]:
+        t = BY_KEY.get(post.category) if post else None
+        qs = [q.strip() for q in query.split("|") if q.strip()]
+        qs += list(t.image_keywords if t else ())
+        qs += list(FALLBACK_QUERIES)
+        return list(dict.fromkeys(qs))
+
+    @property
+    def _used_path(self) -> Path:
+        return self.account.dir / "used_images.json"
+
+    def _used(self) -> set[str]:
+        if not hasattr(self, "_used_cache"):
+            self._used_cache = set(load_json(self._used_path)) if self._used_path.exists() else set()
+        return self._used_cache
+
+    def _mark_used(self, asset: ImageAsset) -> None:
+        used = self._used()
+        used.add(asset.url or asset.path)
+        save_json(self._used_path, sorted(used)[-3000:])
+
+    def _hunt(self, post: Post | None, query: str, name: str, salt: int = 0) -> ImageAsset | None:
+        """검색어 → Type 키워드 → 강한 남자·멘탈 기본 검색어 순서로, 모든 무료 사진 소스를 돌며 찾는다.
+        다 막히면 예전에 받아둔 사진 보관함에서 고른다."""
+        used = self._used()
+        search = {"pexels": stock.pexels, "pixabay": stock.pixabay, "unsplash": stock.unsplash,
+                  "openverse": openverse.search, "wikimedia": wikimedia.search}
+        for q in self._queries(post, query):
+            for src in self.SOURCES:
+                try:
+                    found = [f for f in search[src](q, limit=6) if f.url not in used]
+                except Exception as e:  # noqa: BLE001
+                    self.log(f"사진 검색 건너뜀: {e}")
+                    continue
+                for k in range(len(found)):
+                    cand = found[(salt + k) % len(found)]
+                    try:
+                        got = download(cand, self.dir / "images", name)
+                    except Exception as e:  # noqa: BLE001
+                        self.log(f"다운로드 실패: {e}")
+                        continue
+                    self._mark_used(got)
+                    self._keep_in_library(got)
+                    return got
+        lib = self._from_library(name + (post.headline if post else ""))
+        if lib:
+            self.log(f"{name}: 새 사진을 못 찾아 사진 보관함에 있던 사진을 썼습니다.")
+            return lib
+        self.log(f"⚠️ {name}: 사진을 찾지 못했습니다. .env에 PEXELS_API_KEY 또는 PIXABAY_API_KEY(무료)를 넣거나 "
+                 "assets/mindset/ 폴더에 사진을 넣어두면 항상 사진이 들어갑니다.")
         return None
 
+    @property
+    def _library(self) -> Path:
+        return self.account.dir / "image_library"
+
+    def _keep_in_library(self, asset: ImageAsset) -> None:
+        import json as _json
+        import shutil as _sh
+
+        try:
+            self._library.mkdir(parents=True, exist_ok=True)
+            src = Path(asset.path)
+            dst = self._library / f"{fingerprint(asset.url or asset.path)}{src.suffix}"
+            if not dst.exists():
+                _sh.copy(src, dst)
+                dst.with_suffix(".json").write_text(_json.dumps(asdict(asset), ensure_ascii=False), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _from_library(self, seed: str) -> ImageAsset | None:
+        import json as _json
+
+        if not self._library.exists():
+            return None
+        files = sorted(p for p in self._library.iterdir() if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"))
+        if not files:
+            return None
+        p = random.Random(seed).choice(files)
+        meta = p.with_suffix(".json")
+        info = _json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+        info.update(path=str(p))
+        return ImageAsset(**{k: v for k, v in info.items() if k in ImageAsset.__dataclass_fields__})
+
     def _attach_cover(self, post: Post) -> None:
-        """① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진·AI 이미지) ② Pexels ③ Unsplash ④ Wikimedia ⑤ 질감 배경"""
+        """① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진) ② 무료 사진 소스 전부 ③ 사진 보관함 ④ 질감 배경"""
         seed = post.id + post.headline
         local = pick_from_pool(POOL / post.category, seed) or pick_from_pool(POOL, seed)
         if local:
@@ -236,19 +312,8 @@ class MindsetConcept(Concept):
         if self.sample:
             post.image = ImageAsset(source="placeholder")
             return
-        for search in (stock.pexels, stock.unsplash, openverse.search, wikimedia.search):
-            try:
-                found = search(post.image_query, limit=5)
-            except Exception as e:  # noqa: BLE001
-                self.log(f"이미지 검색 실패: {e}")
-                continue
-            if found:
-                try:
-                    post.image = download(found[int(post.id) % len(found)], self.dir / "images", post.id)
-                    return
-                except Exception as e:  # noqa: BLE001
-                    self.log(f"다운로드 실패: {e}")
-        post.image = ImageAsset(source="placeholder", query=post.image_query)
+        got = self._hunt(post, post.image_query, post.id, int(post.id) if post.id.isdigit() else 0)
+        post.image = got or ImageAsset(source="placeholder", query=post.image_query)
 
     def _recent(self) -> list[str]:
         """저장한 게시물 + 최근에 만든 후보 문장 전부 (겹치거나 비슷한 문장을 다시 쓰지 않게)."""

@@ -31,6 +31,7 @@ _SOURCE_LABEL = {
     "wikimedia": "Wikimedia Commons",
     "pexels": "Pexels",
     "unsplash": "Unsplash",
+    "pixabay": "Pixabay",
     "openverse": "Openverse",
     "public": "",
     "press": "",

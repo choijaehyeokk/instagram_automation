@@ -209,7 +209,7 @@ def test_caption_never_ends_with_question():
 
     assert Concept.no_question_ending("핵심이다.\n\n여러분 생각은 어떠세요?") == "핵심이다."
     assert Concept.no_question_ending("핵심이다.\n\n공유해볼까요? 💬") == "핵심이다."
-    assert Concept.no_question_ending("핵심이다.\n\n필요한 날 다시 보려면 저장.").endswith("저장.")
+    assert Concept.no_question_ending("핵심이다.\n\n필요한 날 다시 보려면 저장.") == "핵심이다."
 
 
 def test_news_photo_relevance_and_no_reuse(A, fake, monkeypatch):
@@ -355,3 +355,37 @@ def test_image_source_429_is_skipped(monkeypatch):
         search("a")
     assert search("b") == [] and calls == ["a"]   # 두 번째부터는 요청하지 않음
     images._BLOCKED.clear()
+
+
+def test_mindset_always_finds_a_photo(A, fake, monkeypatch, tmp_path):
+    """첫 검색어가 안 되면 다른 검색어·소스로, 그래도 안 되면 사진 보관함에서라도 넣는다."""
+    from instagen.concepts import concept_for
+    from instagen.concepts import mindset as M
+    from instagen.core.models import ImageAsset, Post
+
+    photo = tmp_path / "p.jpg"
+    Image.new("RGB", (900, 1200), "gray").save(photo)
+
+    def fake_search(q, limit=5):
+        if q != "boxer training dark":
+            return []
+        return [ImageAsset(url=f"https://x/{q}.jpg", source="openverse", license="CC BY", query=q)]
+
+    def fake_download(asset, dest, name):
+        dest.mkdir(parents=True, exist_ok=True)
+        out = dest / f"{name}.jpg"
+        out.write_bytes(photo.read_bytes())
+        asset.path = str(out)
+        return asset
+
+    monkeypatch.setattr(M.openverse, "search", fake_search)
+    monkeypatch.setattr(M, "download", fake_download)
+    monkeypatch.setattr(M, "POOL", tmp_path / "none")
+    c = concept_for(A.first_of("mindset"))
+    p = Post(id="01", concept="mindset", headline="지쳤다", caption="", category="discipline", image_query="nothing here")
+    c._attach_cover(p)
+    assert p.image.path and p.image.query == "boxer training dark"
+    monkeypatch.setattr(M.openverse, "search", lambda q, limit=5: [])   # 이제 아무 데서도 못 찾음
+    p2 = Post(id="02", concept="mindset", headline="그래도 한다", caption="", category="discipline", image_query="x")
+    c._attach_cover(p2)
+    assert p2.image.path and "image_library" in p2.image.path
