@@ -26,8 +26,8 @@ FONT = "pretendard"
 LEVELS = {"EASY": (10, "#34D399"), "NORMAL": (20, "#60A5FA"), "HARD": (30, "#FB923C"), "EXTREME": (60, "#F43F5E")}
 SHAPES = {"▲": "#22D3EE", "●": "#F472B6", "■": "#FACC15", "★": "#C084FC"}
 KINDS = {"sequence": "수열 추리", "equations": "도형 방정식", "grid": "격자 규칙", "text": "논리 추리"}
-PANEL = (70, 470, D.W - 70, 1290)
-RING = (D.W // 2, 1560, 170)
+PANEL = (70, 290, D.W - 70, 890)   # 4:5 캔버스 좌표
+RING = (D.W // 2, 1080, 128)
 
 
 # 화면에 보이는 난이도 이름 (내부 키 EASY~EXTREME는 그대로). IQ 테스트도 같은 4단계를 쓴다.
@@ -217,14 +217,14 @@ def _header(img, d, spec, handle, logo) -> None:
     lg = D.logo_circle(logo, 76)
     x = 70
     if lg:
-        img.alpha_composite(lg, (70, 80))
+        img.alpha_composite(lg, (70, 44))
         x = 166
-    d.text((x, 92), "TIME ATTACK", font=D.font(FONT, "black", 40), fill=WHITE)
+    d.text((x, 56), "TIME ATTACK", font=D.font(FONT, "black", 40), fill=WHITE)
     bf = D.font(FONT, "black", 32)
     t = spec.get("badge") or f"{lv}  ·  {sec}s"
     w = bf.getlength(t) + 52
-    d.rounded_rectangle((D.W - 70 - w, 86, D.W - 70, 146), radius=30, outline=col, width=4)
-    d.text((D.W - 70 - w + 26, 97), t, font=bf, fill=col)
+    d.rounded_rectangle((D.W - 70 - w, 50, D.W - 70, 110), radius=30, outline=col, width=4)
+    d.text((D.W - 70 - w + 26, 61), t, font=bf, fill=col)
 
 
 def _panel(img, col) -> None:
@@ -257,7 +257,7 @@ def _problem(img, spec: dict, reveal: bool) -> None:
         items = [str(x) for x in spec.get("items") or []]
         per = min(len(items), 4 if len(items) > 5 else 5)
         rows = [items[i:i + per] for i in range(0, len(items), per)]
-        cell = min(170, (x1 - x0 - (per - 1) * 22) / per)
+        cell = min(170, (x1 - x0 - (per - 1) * 22) / per, (y1 - y0 + 40 - (len(rows) - 1) * 40) / max(1, len(rows)))
         f = D.font(FONT, "black", int(cell * 0.46))
         th = len(rows) * cell + (len(rows) - 1) * 40
         for r, row in enumerate(rows):
@@ -269,7 +269,7 @@ def _problem(img, spec: dict, reveal: bool) -> None:
     elif kind == "grid":
         rows = [[str(c) for c in row] for row in spec.get("rows") or []]
         n = max(len(r) for r in rows) if rows else 3
-        cell = min(210, (x1 - x0 - (n - 1) * 18) / n)
+        cell = min(210, (x1 - x0 - (n - 1) * 18) / n, (y1 - y0 + 60 - (max(1, len(rows)) - 1) * 18) / max(1, len(rows)))
         f = D.font(FONT, "black", int(cell * 0.36))
         tw, th = n * cell + (n - 1) * 18, len(rows) * cell + (len(rows) - 1) * 18
         for r, row in enumerate(rows):
@@ -324,112 +324,128 @@ def _problem(img, spec: dict, reveal: bool) -> None:
             D.text_block(d, (tx, by + (bh - len(sl) * sf.size * 1.3) / 2 + 4), sl, sf, WHITE, spacing=1.3)
 
 
+def _canvas() -> Image.Image:
+    """4:5 캔버스(1080x1350). 릴스에서는 9:16 배경 위 y=230에 붙는다."""
+    return D.canvas_from(_bg()).copy()
+
+
+def reel(canvas: Image.Image) -> Image.Image:
+    return D.to_reel(canvas.convert("RGBA"), _bg()).convert("RGB")
+
+
 def _ring(img, frac: float, sec: int, col: str) -> Image.Image:
     cx, cy, r = RING
-    pad = 70
+    pad = 60
     box = (cx - r - pad, cy - r - pad, cx + r + pad, cy + r + pad)
     crop = img.crop(box).convert("RGBA")
     c = (r + pad, r + pad)
     warn = frac < 0.3
     colr = "#F43F5E" if warn else NEON
-    ImageDraw.Draw(crop).ellipse((c[0] - r, c[1] - r, c[0] + r, c[1] + r), outline="#2E1A4F", width=18)
+    ImageDraw.Draw(crop).ellipse((c[0] - r, c[1] - r, c[0] + r, c[1] + r), outline="#2E1A4F", width=16)
     end = -90 + 360 * max(0.0, frac)
 
     def arc(dd):
         if frac > 0:
-            dd.arc((c[0] - r, c[1] - r, c[0] + r, c[1] + r), -90, end, fill=colr, width=18)
+            dd.arc((c[0] - r, c[1] - r, c[0] + r, c[1] + r), -90, end, fill=colr, width=16)
 
     D.glow(crop, arc, colr, blur=12, strength=2)
     d = ImageDraw.Draw(crop)
     left = max(0, int(math.ceil(sec * frac - 1e-6)))
-    f = D.font(FONT, "black", 120 if left < 100 else 96)
+    f = D.font(FONT, "black", 96 if left < 100 else 76)
     t = str(left)
-    d.text((c[0] - f.getlength(t) / 2, c[1] - f.size * 0.7), t, font=f, fill="#FFFFFF" if not warn else "#FFC2CD")
-    sf = D.font(FONT, "bold", 26)
-    d.text((c[0] - sf.getlength("SEC") / 2, c[1] + 52), "SEC", font=sf, fill=DIM)
+    d.text((c[0] - f.getlength(t) / 2, c[1] - f.size * 0.72), t, font=f, fill="#FFFFFF" if not warn else "#FFC2CD")
+    sf = D.font(FONT, "bold", 22)
+    d.text((c[0] - sf.getlength("SEC") / 2, c[1] + 40), "SEC", font=sf, fill=DIM)
     out = img.copy()
     out.paste(crop, box[:2])
     return out
 
 
+def _handle(d, handle) -> None:
+    D.center_text(d, D.W / 2, D.CANVAS_H - 62, handle, D.font(FONT, "bold", 28), DIM)
+
+
 def intro(spec: dict, handle: str, logo: str) -> Image.Image:
-    img = _bg().copy()
+    img = _canvas()
     lv, sec, col = level_of(spec)
-    lg = D.logo_circle(logo, 260)
+    lg = D.logo_circle(logo, 190)
     if lg:
-        D.glow(img, lambda d: d.ellipse((D.W / 2 - 134, 216, D.W / 2 + 134, 484), outline=NEON, width=6), NEON, blur=20)
-        img.alpha_composite(lg, (D.W // 2 - 130, 220))
-    _glow_center(img, 560, "TIME ATTACK", D.font(FONT, "black", 120), NEON_L, blur=22)
+        D.glow(img, lambda d: d.ellipse((D.W / 2 - 99, 46, D.W / 2 + 99, 244), outline=NEON, width=5), NEON, blur=18)
+        img.alpha_composite(lg, (D.W // 2 - 95, 50))
+    _glow_center(img, 290, "TIME ATTACK", D.font(FONT, "black", 104), NEON_L, blur=22)
     d = ImageDraw.Draw(img)
     key = str(spec.get("level", "EASY")).upper()
-    D.center_text(d, D.W / 2, 735, "LEVEL", D.font(FONT, "bold", 44), DIM)
-    _glow_center(img, 790, TIERS.get(key, TIERS["EASY"])[0], D.font(FONT, "black", 150), col, blur=26)
+    D.center_text(d, D.W / 2, 440, "LEVEL", D.font(FONT, "bold", 38), DIM)
+    _glow_center(img, 486, TIERS.get(key, TIERS["EASY"])[0], D.font(FONT, "black", 128), col, blur=26)
     d = ImageDraw.Draw(img)
-    D.center_text(d, D.W / 2, 965, tier_label(key, short=True), D.font(FONT, "black", 56), col)
-    # 제한시간 링(가득)
-    img = _ring(img, 1.0, sec, col)
-    d = ImageDraw.Draw(img)
+    D.center_text(d, D.W / 2, 640, tier_label(key, short=True), D.font(FONT, "black", 50), col)
     cat = str(spec.get("category") or KINDS.get(spec.get("kind", ""), ""))
-    cf = D.font(FONT, "bold", 36)
+    cf = D.font(FONT, "bold", 34)
     w = cf.getlength(cat) + 60
-    d.rounded_rectangle((D.W / 2 - w / 2, 1070, D.W / 2 + w / 2, 1140), radius=35, outline=NEON, width=3)
-    D.center_text(d, D.W / 2, 1084, cat, cf, NEON_L)
-    D.center_text(d, D.W / 2, 1200, f"{sec}초 안에 풀어봐", D.font(FONT, "black", 72), WHITE)
-    D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
+    d.rounded_rectangle((D.W / 2 - w / 2, 730, D.W / 2 + w / 2, 796), radius=33, outline=NEON, width=3)
+    D.center_text(d, D.W / 2, 743, cat, cf, NEON_L)
+    D.center_text(d, D.W / 2, 840, f"{sec}초 안에 풀어봐", D.font(FONT, "black", 66), WHITE)
+    img = _ring(img, 1.0, sec, col)
+    _handle(ImageDraw.Draw(img), handle)
     return img.convert("RGB")
 
 
 def iq_intro(spec: dict, handle: str, logo: str) -> Image.Image:
     """IQ 테스트 인트로: IQ 130+ TEST / N문제 / 문제당 N초."""
-    img = _bg().copy()
+    img = _canvas()
     iq, probs = int(spec.get("iq", 130)), spec.get("problems") or []
     sec = iq_seconds(iq) if not probs else int(probs[0].get("seconds") or iq_seconds(iq))
-    lg = D.logo_circle(logo, 220)
+    lg = D.logo_circle(logo, 160)
     if lg:
-        img.alpha_composite(lg, (D.W // 2 - 110, 200))
+        img.alpha_composite(lg, (D.W // 2 - 80, 50))
     key = iq_key(iq)
     name, tiq, _ = TIERS[key]
     col = LEVELS[key][1]
-    _glow_center(img, 460, "IQ TEST", D.font(FONT, "black", 110), NEON_L, blur=22)
-    _glow_center(img, 600, f"{tiq}{'+' if key == 'EXTREME' else ''}", D.font(FONT, "black", 240), col, blur=30)
+    _glow_center(img, 240, "IQ TEST", D.font(FONT, "black", 96), NEON_L, blur=22)
+    _glow_center(img, 350, f"{tiq}{'+' if key == 'EXTREME' else ''}", D.font(FONT, "black", 200), col, blur=30)
     d = ImageDraw.Draw(img)
-    D.center_text(d, D.W / 2, 880, f"{name} 테스트 · 문제 {len(probs)}개", D.font(FONT, "black", 64), WHITE)
-    D.center_text(d, D.W / 2, 980, f"문제당 {sec}초 · 전부 맞히면 {tier_label(key)}", D.font(FONT, "bold", 40), DIM)
+    D.center_text(d, D.W / 2, 600, f"{name} 테스트 · 문제 {len(probs)}개", D.font(FONT, "black", 56), WHITE)
+    D.center_text(d, D.W / 2, 690, f"문제당 {sec}초 · 전부 맞히면 {tier_label(key)}", D.font(FONT, "bold", 36), DIM)
     cats = " · ".join(dict.fromkeys(str(p.get("category") or KINDS.get(p.get("kind", ""), "")) for p in probs))
-    cf = D.font(FONT, "bold", 34)
+    cf = D.font(FONT, "bold", 32)
+    while cf.getlength(cats) > D.W - 260 and cf.size > 22:
+        cf = D.font(FONT, "bold", cf.size - 2)
     w = cf.getlength(cats) + 60
-    d.rounded_rectangle((D.W / 2 - w / 2, 1120, D.W / 2 + w / 2, 1188), radius=34, outline=NEON, width=3)
-    D.center_text(d, D.W / 2, 1134, cats, cf, NEON_L)
+    d.rounded_rectangle((D.W / 2 - w / 2, 776, D.W / 2 + w / 2, 840), radius=32, outline=NEON, width=3)
+    D.center_text(d, D.W / 2, 789, cats, cf, NEON_L)
     img = _ring(img, 1.0, sec, NEON)
-    d = ImageDraw.Draw(img)
-    D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
+    _handle(ImageDraw.Draw(img), handle)
     return img.convert("RGB")
 
 
 def iq_result(spec: dict, handle: str, logo: str) -> Image.Image:
-    img = _bg().copy()
+    img = _canvas()
     iq, probs = int(spec.get("iq", 130)), spec.get("problems") or []
-    _glow_center(img, 200, "RESULT", D.font(FONT, "black", 120), NEON_L, blur=22)
+    _glow_center(img, 70, "RESULT", D.font(FONT, "black", 104), NEON_L, blur=22)
     d = ImageDraw.Draw(img)
-    top, rh = 420 + max(0, 5 - len(probs)) * 70, 130
+    n = len(probs)
+    rh = min(110, 600 / max(1, n))
+    top = 240
     for i, p in enumerate(probs):
         y = top + i * rh
-        d.rounded_rectangle((110, y, D.W - 110, y + rh - 24), radius=26, fill="#1A1030", outline="#5B3F8C", width=3)
-        d.text((150, y + 26), f"Q{i + 1}", font=D.font(FONT, "black", 48), fill=DIM)
-        d.text((290, y + 30), str(p.get("category") or KINDS.get(p.get("kind", ""), "")), font=D.font(FONT, "bold", 38), fill=WHITE)
-        af = D.font(FONT, "black", 56)
+        d.rounded_rectangle((110, y, D.W - 110, y + rh - 18), radius=24, fill="#1A1030", outline="#5B3F8C", width=3)
+        qf = D.font(FONT, "black", int(min(44, rh * 0.42)))
+        mid = y + (rh - 18) / 2
+        d.text((150, mid - qf.size * 0.62), f"Q{i + 1}", font=qf, fill=DIM)
+        cf = D.font(FONT, "bold", int(min(36, rh * 0.34)))
+        d.text((280, mid - cf.size * 0.62), str(p.get("category") or KINDS.get(p.get("kind", ""), "")), font=cf, fill=WHITE)
+        af = D.font(FONT, "black", int(min(50, rh * 0.46)))
         a = str(p.get("answer", ""))
-        d.text((D.W - 150 - af.getlength(a), y + 20), a, font=af, fill=IQ_COLOR)
-    y = top + len(probs) * rh + 60
-    n = len(probs)
+        d.text((D.W - 150 - af.getlength(a), mid - af.size * 0.62), a, font=af, fill=IQ_COLOR)
+    y = top + n * rh + 40
     keys = list(TIERS)
     at = keys.index(iq_key(iq))
     rows = [(max(0, n - k), keys[at - k]) for k in range(min(3, at + 1)) if n - k > 0]
     for k, (cnt, key) in enumerate(rows):
-        D.center_text(d, D.W / 2, y + k * 76, f"{cnt}개 정답  →  {tier_label(key)}",
-                      D.font(FONT, "black" if k == 0 else "bold", 46 if k == 0 else 38), LEVELS[key][1] if k == 0 else WHITE)
-    D.center_text(d, D.W / 2, D.H - 250, "재미로 보는 기준 · 자세한 풀이는 본문에", D.font(FONT, "bold", 32), DIM)
-    D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
+        D.center_text(d, D.W / 2, y + k * 68, f"{cnt}개 정답  →  {tier_label(key)}",
+                      D.font(FONT, "black" if k == 0 else "bold", 44 if k == 0 else 36), LEVELS[key][1] if k == 0 else WHITE)
+    D.center_text(d, D.W / 2, D.CANVAS_H - 130, "재미로 보는 기준 · 자세한 풀이는 본문에", D.font(FONT, "bold", 30), DIM)
+    _handle(d, handle)
     return img.convert("RGB")
 
 
@@ -443,28 +459,28 @@ def iq_sub(spec: dict, i: int) -> dict:
 
 
 def problem(spec: dict, handle: str, logo: str, reveal: bool = False) -> Image.Image:
-    img = _bg().copy()
+    img = _canvas()
     d = ImageDraw.Draw(img)
     lv, sec, col = level_of(spec)
     _header(img, d, spec, handle, logo)
     q = str(spec.get("question", "") or "?에 들어갈 답은")
-    qf, ql = D.fit("Q. " + q, FONT, "black", 64, D.W - 140, 3, 40)
-    D.text_block(d, (70, 230), ql, qf, WHITE, spacing=1.25)
+    qf, ql = D.fit("Q. " + q, FONT, "black", 58, D.W - 140, 2, 36)
+    D.text_block(d, (70, 150), ql, qf, WHITE, spacing=1.22)
     _problem(img, spec, reveal)
     d = ImageDraw.Draw(img)
     if reveal:
         ans = str(spec.get("answer", ""))
-        D.center_text(d, D.W / 2, 1340, "정답", D.font(FONT, "bold", 44), DIM)
-        af = D.font(FONT, "black", 150)
-        while af.getlength(ans) > D.W - 160 and af.size > 60:
-            af = D.font(FONT, "black", af.size - 10)
-        _glow_center(img, 1400, ans, af, col, blur=24)
+        D.center_text(d, D.W / 2, 925, "정답", D.font(FONT, "bold", 38), DIM)
+        af = D.font(FONT, "black", 120)
+        while af.getlength(ans) > D.W - 220 and af.size > 50:
+            af = D.font(FONT, "black", af.size - 8)
+        _glow_center(img, 975, ans, af, col, blur=24)
         d = ImageDraw.Draw(img)
         ex = str(spec.get("explain", ""))
-        ef, el = D.fit(ex, FONT, "bold", 42, D.W - 200, 3, 30)
-        D.text_block(d, (100, 1600), el, ef, NEON_L, spacing=1.38, align="center", width=D.W - 200)
-        D.center_text(d, D.W / 2, D.H - 210, "자세한 풀이는 본문에", D.font(FONT, "bold", 30), DIM)
-    D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
+        ef, el = D.fit(ex, FONT, "bold", 38, D.W - 240, 2, 28)
+        D.text_block(d, (120, 1125), el, ef, NEON_L, spacing=1.35, align="center", width=D.W - 240)
+        D.center_text(d, D.W / 2, D.CANVAS_H - 112, "자세한 풀이는 본문에", D.font(FONT, "bold", 26), DIM)
+    _handle(d, handle)
     return img
 
 
@@ -472,7 +488,7 @@ class TimeAttackConcept(SpecConcept):
     name = "timeattack"
     description = "난이도별 타이머 두뇌 문제 릴스 (EASY 10초 ~ EXTREME 60초)"
     sample_file = "timeattack.json"
-    REEL_VER = "2"
+    REEL_VER = "3"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
     def prompt_vars(self, count: int, topic: str) -> dict:
@@ -551,12 +567,12 @@ class TimeAttackConcept(SpecConcept):
         set_bg_style(self.account.options.get("bg", "minimal"))
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
         if self.is_iq(post):
-            sc = [(3.0, iq_intro(spec, h, lg))]
+            sc = [(3.0, reel(iq_intro(spec, h, lg)))]
             for i in range(len(spec.get("problems") or [])):
                 sub = iq_sub(spec, i)
                 sc += self._problem_scenes(sub, h, lg)
-            return sc + [(5.0, iq_result(spec, h, lg))]
-        return [(2.5, intro(spec, h, lg))] + self._problem_scenes(spec, h, lg)
+            return sc + [(5.0, reel(iq_result(spec, h, lg)))]
+        return [(2.5, reel(intro(spec, h, lg)))] + self._problem_scenes(spec, h, lg)
 
     def _problem_scenes(self, spec, h, lg):
         lv, sec, col = level_of(spec)
@@ -567,7 +583,7 @@ class TimeAttackConcept(SpecConcept):
             k = int(t * sec * 10)  # 0.1초 단위로만 다시 그림
             if k not in cache:
                 cache.clear()
-                cache[k] = _ring(base, 1 - k / (sec * 10), sec, col).convert("RGB")
+                cache[k] = reel(_ring(base, 1 - k / (sec * 10), sec, col))
             return cache[k]
 
-        return [(float(sec), tick), (5.0, problem(spec, h, lg, reveal=True))]
+        return [(float(sec), tick), (5.0, reel(problem(spec, h, lg, reveal=True)))]

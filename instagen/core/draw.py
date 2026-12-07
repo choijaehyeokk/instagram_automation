@@ -146,3 +146,24 @@ def fmt_num(v) -> str:
     if f == int(f):
         return f"{f:,.0f}"
     return f"{f:,.2f}".rstrip("0").rstrip(".")
+
+
+# ---------- 릴스 세이프존 ----------
+# 모든 화면은 피드 게시물과 같은 4:5 캔버스(1080x1350)에 그린다.
+# 릴스에서는 이 캔버스를 9:16 화면의 y=230 위치에 놓는다 → 230~1580.
+# - 위 ~230px(상태바·릴스 탭), 아래 ~340px(계정명·캡션)을 비운다.
+# - 프로필 그리드 미리보기(가운데 3:4, y 240~1680) 안에 캔버스가 다 들어간다.
+# - 오른쪽 아래 좋아요·댓글 버튼(x 960 이상, y 1150 이상) 자리는 각 화면에서 비워 둔다.
+CANVAS_H = 1350
+REEL_Y = 230
+
+
+def canvas_from(full_bg: Image.Image) -> Image.Image:
+    """9:16 배경에서 캔버스 자리만 잘라 그 위에 그린다 (붙였을 때 이음새가 안 보이게)."""
+    return full_bg.crop((0, REEL_Y, W, REEL_Y + CANVAS_H))
+
+
+def to_reel(canvas: Image.Image, full_bg: Image.Image) -> Image.Image:
+    out = full_bg.copy().convert(canvas.mode)
+    out.paste(canvas, (0, REEL_Y))
+    return out

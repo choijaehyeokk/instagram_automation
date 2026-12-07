@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -557,41 +558,41 @@ def render_guess(spec: dict, handle: str, logo: str = "", t: float = 0.0, reveal
     pf = D.font(FONT, "black", 40)
     tag = "정답 공개" if reveal else "먼저 맞혀보기"
     w = pf.getlength(tag) + 80
-    D.paste_gradient_rounded(img, (D.W / 2 - w / 2, 250, D.W / 2 + w / 2, 326), RED, MINT, 38)
-    D.center_text(d, D.W / 2, 262, tag, pf, "white")
-    qf = D.font(FONT, "black", 76)
+    D.paste_gradient_rounded(img, (D.W / 2 - w / 2, 150, D.W / 2 + w / 2, 222), RED, MINT, 36)
+    D.center_text(d, D.W / 2, 161, tag, pf, "white")
+    qf = D.font(FONT, "black", 68)
     lines = D.wrap(str(g.get("q", "")), qf, D.W - 2 * M - 40)
-    while len(lines) > 3 and qf.size > 48:
+    while len(lines) > 2 and qf.size > 44:
         qf = D.font(FONT, "black", qf.size - 4)
         lines = D.wrap(str(g.get("q", "")), qf, D.W - 2 * M - 40)
-    y = 400
+    y = 270
     for ln in lines[:3]:
         D.center_text(d, D.W / 2, y, ln, qf, INK)
         y += qf.size * 1.25
     choices = list(g.get("choices") or [])[:4]
     ans = int(g.get("answer", 0) or 0)
-    cy = max(y + 70, 760)
-    ch = 150
-    cf = D.font(FONT, "black", 58)
+    cy = max(y + 50, 500)
+    ch = 124
+    cf = D.font(FONT, "black", 52)
     for i, c in enumerate(choices):
-        bx = (M + 40, cy + i * (ch + 30), D.W - M - 40, cy + i * (ch + 30) + ch)
+        bx = (M + 40, cy + i * (ch + 22), D.W - M - 40, cy + i * (ch + 22) + ch)
         right = reveal and i == ans
         if right:
             D.paste_gradient_rounded(img, bx, RED, MINT, 36)
         else:
             d.rounded_rectangle(bx, radius=36, fill="white" if not reveal else "#F1F4F8", outline=LINE, width=3)
         letter = "ABCD"[i]
-        d.ellipse((bx[0] + 30, bx[1] + 35, bx[0] + 110, bx[1] + 115), fill="white" if right else SOFT)
-        lf = D.font(FONT, "black", 44)
-        D.center_text(d, bx[0] + 70, bx[1] + 46, letter, lf, RED)
-        d.text((bx[0] + 140, bx[1] + ch / 2 - cf.size * 0.62), str(c), font=cf,
+        d.ellipse((bx[0] + 28, bx[1] + ch / 2 - 36, bx[0] + 100, bx[1] + ch / 2 + 36), fill="white" if right else SOFT)
+        lf = D.font(FONT, "black", 40)
+        D.center_text(d, bx[0] + 64, bx[1] + ch / 2 - 26, letter, lf, RED)
+        d.text((bx[0] + 128, bx[1] + ch / 2 - cf.size * 0.62), str(c), font=cf,
                fill="white" if right else ("#B8C0CC" if reveal else INK))
         if right:
             mx, my = bx[2] - 80, bx[1] + ch / 2
             d.line([(mx - 28, my), (mx - 8, my + 22), (mx + 30, my - 24)], fill="white", width=12, joint="curve")
     if not reveal:
         # 3·2·1 카운트다운 링
-        rx, ry, r = D.W / 2, 1640, 90
+        rx, ry, r = D.W / 2, 1100, 80
         left = 1 - t
         d.ellipse((rx - r, ry - r, rx + r, ry + r), outline="#E2E8F0", width=16)
         if left > 0:
@@ -599,7 +600,7 @@ def render_guess(spec: dict, handle: str, logo: str = "", t: float = 0.0, reveal
             ImageDraw.Draw(seg).arc((rx - r, ry - r, rx + r, ry + r), -90, -90 + 360 * left, fill=(*D.rgb(SKY), 255), width=16)
             img.paste(seg, (0, 0), seg)
         num = str(max(1, math.ceil(left * GUESS_SEC - 1e-6)))
-        nf = D.font(FONT, "black", 96)
+        nf = D.font(FONT, "black", 84)
         D.center_text(d, rx, ry - nf.size * 0.68, num, nf, NAVY)
     _footer(d, spec, handle)
     return img
@@ -615,21 +616,26 @@ def _progress(img: Image.Image, frac: float) -> Image.Image:
     return img
 
 
-_PAPERS: dict[int, Image.Image] = {}
+@lru_cache(maxsize=1)
+def _paper_full() -> Image.Image:
+    """9:16 배경: 흰색 → 아주 옅은 하늘색 + 바닥 물결 (프로필 무드)."""
+    img = D.vgradient((D.W, D.H), "#FFFFFF", "#EAF5FF").convert("RGBA")
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    dd = ImageDraw.Draw(layer)
+    for k, (col, a, amp, ph) in enumerate([(SKY, 40, 26, 0.0), (MINT, 46, 22, 1.7)]):
+        pts = [(x, D.H - 60 + k * 18 + amp * math.sin(x / 160 + ph)) for x in range(0, D.W + 20, 20)]
+        dd.polygon(pts + [(D.W, D.H), (0, D.H)], fill=(*D.rgb(col), a))
+    img.alpha_composite(layer)
+    return img.convert("RGB")
 
 
-def _paper(height: int = D.H) -> Image.Image:
-    """흰색 → 아주 옅은 하늘색 + 바닥 물결 (프로필 무드)."""
-    if height not in _PAPERS:
-        img = D.vgradient((D.W, height), "#FFFFFF", "#EAF5FF").convert("RGBA")
-        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        dd = ImageDraw.Draw(layer)
-        for k, (col, a, amp, ph) in enumerate([(SKY, 40, 26, 0.0), (MINT, 46, 22, 1.7)]):
-            pts = [(x, height - 48 + k * 18 + amp * math.sin(x / 160 + ph)) for x in range(0, D.W + 20, 20)]
-            dd.polygon(pts + [(D.W, height), (0, height)], fill=(*D.rgb(col), a))
-        img.alpha_composite(layer)
-        _PAPERS[height] = img.convert("RGB")
-    return _PAPERS[height].copy()
+def _paper(height: int = D.CANVAS_H) -> Image.Image:
+    """4:5 캔버스 배경 (9:16 배경에서 캔버스 자리만 잘라 씀 → 릴스에 붙여도 이음새 없음)."""
+    return D.canvas_from(_paper_full()).copy()
+
+
+def reel(canvas: Image.Image) -> Image.Image:
+    return D.to_reel(canvas, _paper_full())
 
 
 def _header(img, d, spec, logo) -> None:
@@ -663,14 +669,14 @@ CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "lin
           "donut": _donut, "versus": _versus, "picto": _picto}
 
 
-FEED_H = 1350   # 인스타 피드 게시물 4:5
+FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대로, 릴스는 세이프존 안에 붙임)
 
 
 def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0,
-           hook_only: bool = False, height: int = D.H) -> Image.Image:
+           hook_only: bool = False, height: int = D.CANVAS_H) -> Image.Image:
     """height=1920 릴스(9:16), height=1350 피드 게시물(4:5, 자르기 없이 올라가는 크기)."""
     img = _paper(height)
-    feed = height < D.H
+    feed = True
     d = ImageDraw.Draw(img)
     _DEC[0] = spec.get("decimals")
     total = steps_of(spec)
@@ -679,14 +685,14 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
     # 헤드라인
     lines = str(spec.get("hook") or spec.get("title", "")).split("\n")
     if hook_only:
-        hf = _headline_font(lines, 150, D.W - 2 * M)
+        hf = _headline_font(lines, 132, D.W - 2 * M)
         lh = hf.size * 1.18
-        y = (D.H - lh * len(lines)) / 2 - 120
+        y = (height - lh * len(lines)) / 2 - 140
         for ln in lines:
             _rich(d, D.W / 2, y, ln, hf)
             y += lh
-        D.paste_gradient_rounded(img, (D.W / 2 - 60, (D.H - lh * len(lines)) / 2 - 190, D.W / 2 + 60,
-                                       (D.H - lh * len(lines)) / 2 - 176), SKY, MINT, 7)
+        D.paste_gradient_rounded(img, (D.W / 2 - 60, (height - lh * len(lines)) / 2 - 210, D.W / 2 + 60,
+                                       (height - lh * len(lines)) / 2 - 196), SKY, MINT, 7)
         if spec.get("subtitle"):
             sf = D.font(FONT, "bold", 44)
             D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
@@ -712,13 +718,13 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         y += 12 + 38
     insight = str(spec.get("insight", "")).strip()
     bottom = height - (260 if insight else 150)
-    box = (M, y + (30 if feed else 44), D.W - M, bottom)
+    box = (M + 20, y + 30, D.W - 120, bottom)  # 오른쪽은 릴스 좋아요·댓글 버튼 자리를 비움
     kind = spec.get("type", "table")
     if kind in ("topn", "compare", "trend", "stat"):  # 예전 형식
         kind = "bars"
     CHARTS.get(kind, _table)(img, d, spec, box, shown, p)
     if insight and shown >= total:
-        ib = (M + 40, height - 236, D.W - M - 40, height - 150)
+        ib = (M + 40, height - 236, D.W - 120, height - 150)
         d.rounded_rectangle(ib, radius=24, fill=SOFT)
         f = D.font(FONT, "black", 38)
         while _rich_width(insight, f) > ib[2] - ib[0] - 40 and f.size > 24:
@@ -728,15 +734,15 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
     return img
 
 
-def _footer(d, spec, handle, height: int = D.H) -> None:
+def _footer(d, spec, handle, height: int = D.CANVAS_H) -> None:
     src = str(spec.get("source", "")).strip() or "출처 확인 필요"
     ff = D.font(FONT, "regular", 24)
-    lines = D.wrap("출처: " + src, ff, 760)[:2]
+    lines = D.wrap("출처: " + src, ff, 700)[:2]
     if spec.get("note"):
-        lines = D.wrap("※ " + str(spec["note"]), ff, 760)[:1] + lines
+        lines = D.wrap("※ " + str(spec["note"]), ff, 700)[:1] + lines
     D.text_block(d, (M, height - 120), lines, ff, "#6B7280", spacing=1.3)
     hf = D.font(FONT, "black", 28)
-    d.text((D.W - M - hf.getlength(handle), height - 90), handle, font=hf, fill=NAVY)
+    d.text((D.W - 130 - hf.getlength(handle), height - 90), handle, font=hf, fill=NAVY)  # 오른쪽 끝은 릴스 버튼 자리
 
 
 class FactualConcept(SpecConcept):
@@ -744,17 +750,17 @@ class FactualConcept(SpecConcept):
     description = "한국·세계 데이터 릴스 (훅 → 맞혀보기 → 표·차트 공개, 출처 필수)"
     sample_file = "factual.json"
     web_search = True
-    REEL_VER = "4"
+    REEL_VER = "5"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
     def card_paths(self, post: Post) -> list[Path]:
-        """[릴스 마지막 화면 9:16, 피드 게시물용 4:5, 릴스 커버(훅 화면) 9:16]"""
+        """[완성 화면 4:5 = 피드 게시물, 릴스 커버(훅 화면) 4:5]"""
         base = self.card_path(post)
-        return [base, base.with_name(f"{post.id}_feed.png"), base.with_name(f"{post.id}_cover.png")]
+        return [base, base.with_name(f"{post.id}_cover.png")]
 
     def frames(self, post: Post):
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
-        return [render(spec, h, lg), render(spec, h, lg, height=FEED_H), render(spec, h, lg, hook_only=True)]
+        return [render(spec, h, lg), render(spec, h, lg, hook_only=True)]
 
     def scenes(self, post: Post):
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
@@ -817,7 +823,7 @@ def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None =
     out, start = [], 0.0
     for sec, fr in sc:
         def f(t, fr=fr, s0=start, sec=sec):
-            return _progress(fr(t) if callable(fr) else fr, (s0 + t * sec) / dur)
+            return reel(_progress(fr(t) if callable(fr) else fr, (s0 + t * sec) / dur))
         out.append((sec, f))
         start += sec
     return out

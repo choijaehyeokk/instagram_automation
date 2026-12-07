@@ -258,7 +258,7 @@ def test_news_category_balance():
     assert balance(cands, 3, ["스포츠"])[0]["category"] in ("정치", "스포츠")  # 단일 분야는 그대로
 
 
-@pytest.mark.parametrize("concept,cards,secs", [("factual", 3, None), ("quiz", 12, 3 + 5 * (5 + 3.5) + 4),
+@pytest.mark.parametrize("concept,cards,secs", [("factual", 2, None), ("quiz", 12, 3 + 5 * (5 + 3.5) + 4),
                                                  ("timeattack", 3, None)])
 def test_spec_accounts_sample(A, concept, cards, secs):
     import imageio_ffmpeg
@@ -274,9 +274,8 @@ def test_spec_accounts_sample(A, concept, cards, secs):
     for p in posts:
         paths = c.card_paths(p)
         assert len(paths) == cards and all(x.exists() for x in paths)
-        assert Image.open(paths[0]).size == (1080, 1920)
-        if concept == "factual":
-            assert Image.open(paths[1]).size == (1080, 1350)
+        # 이미지는 피드 4:5 그대로, 릴스는 같은 캔버스를 9:16 세이프존 안에 붙인다
+        assert all(Image.open(x).size == (1080, 1350) for x in paths)
         assert not p.caption.rstrip().endswith("?")
     p = posts[-1]
     if concept == "factual":
@@ -286,6 +285,9 @@ def test_spec_accounts_sample(A, concept, cards, secs):
     c.make_reel(p)
     assert c.reel_fresh(p)
     dur = imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(p)))[1]
+    reader = imageio_ffmpeg.read_frames(str(c.reel_path(p)))
+    assert next(reader)["size"] == (1080, 1920)
+    reader.close()
     if concept == "timeattack":
         from instagen.concepts.timeattack import level_of
 

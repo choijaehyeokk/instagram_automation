@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 W, H, FPS = 1080, 1920, 30
-VERSION = "3"  # 타이밍/효과를 바꾸면 올린다 → 예전 릴스는 다시 만든다
+VERSION = "4"  # 타이밍/효과를 바꾸면 올린다 → 예전 릴스는 다시 만든다
 
 
 def _frame_base(card: Image.Image) -> tuple[Image.Image, Image.Image]:
@@ -35,7 +35,9 @@ def _render(bg: Image.Image, fit: Image.Image, t: float, zoom: float) -> Image.I
         off = (cw - W) // 2
         card = card.crop((off, 0, off + W, ch))
     frame = bg.copy()
-    frame.paste(card, ((W - card.width) // 2, (H - ch) // 2 - 40))
+    # 4:5 카드를 세이프존 위치(y=230)에 → 위 상태바·릴스 탭, 아래 계정명·캡션에 안 가린다
+    top = 230 if ch <= 1350 else (H - ch) // 2
+    frame.paste(card, ((W - card.width) // 2, top))
     return frame
 
 
