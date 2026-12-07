@@ -120,6 +120,10 @@ def load(aid: str) -> Account:
     data = json.loads((WORKSPACE / "accounts" / aid / "account.json").read_text(encoding="utf-8"))
     acc = Account(**data)
     acc.options = {**default_options(acc.concept), **acc.options}
+    old_handle = {"@factual.kr": "@factual.data", "@sangsik.lab": "@sangsik.test"}.get(acc.handle)
+    if old_handle:  # 처음 넣었던 임시 계정명 → 확정 계정명
+        acc.handle = old_handle
+        acc.save()
     if _upgrade_style(acc):
         acc.save()
     return acc
@@ -163,7 +167,7 @@ def ensure_defaults() -> None:
     ensure_new()
 
 
-NEW_ACCOUNTS = [("factual.", "factual", "@factual.kr", "factual"), ("상식평가원", "quiz", "@sangsik.lab", "sangsik"),
+NEW_ACCOUNTS = [("factual.", "factual", "@factual.data", "factual"), ("상식평가원", "quiz", "@sangsik.test", "sangsik"),
                 ("TIME ATTACK", "timeattack", "@timeattack.iq", "timeattack")]
 
 

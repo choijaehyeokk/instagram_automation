@@ -10,7 +10,7 @@ from instagen.concepts.base import Concept
 from instagen.concepts.mindset import prompts
 from instagen.concepts.mindset.quotes import QUOTES
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES
-from instagen.config import ROOT
+from instagen.config import ROOT, settings
 from instagen.core.images import download, openverse, stock, wikimedia
 from instagen.core.images.local import pick_from_pool
 from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
@@ -41,20 +41,31 @@ class MindsetConcept(Concept):
         else:
             from instagen.core.llm import LLM
 
-            llm = LLM()
             recent = self._recent()
-            posts = []
+            blocks = []
             for t in chosen:
-                self.log(f"[{t.name}] 후보 {per_type}개 작성 중…")
                 pool = list(QUOTES.get(t.key, []))
                 random.shuffle(pool)
-                qtxt = "\n".join(f"- {q} — {a}" for q, a in pool[:5]) or "- (없음)"
-                data = llm.json(prompts.SYSTEM + self.copy_tone_hint(), prompts.USER.format(
-                    name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords), n=per_type,
-                    quotes=qtxt, form="split (반전형)" if t.layout == "split" else "quote (명언형) 또는 cinema (직격형)",
-                    recent="\n".join(f"- {r}" for r in recent[-60:]) or "- (없음)"))
-                for c in data["candidates"][:per_type]:
-                    posts.append(self._post_from(f"{len(posts) + 1:02d}", c, t.key))
+                blocks.append(prompts.TYPE_BLOCK.format(
+                    key=t.key, name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords),
+                    form="split (반전형)" if t.layout == "split" else "quote (명언형) 또는 cinema (직격형)",
+                    quotes="\n".join(f"- {q} — {a}" for q, a in pool[:3]) or "- (없음)"))
+            self.log(f"Type {len(chosen)}개 × 후보 {per_type}개를 한 번에 작성 중… (API 1회)")
+            data = LLM(effort=settings.claude_effort_light).json(
+                prompts.SYSTEM + self.copy_tone_hint(), prompts.USER_ALL.format(
+                    n=per_type, types="\n\n".join(blocks),
+                    recent="\n".join(f"- {r}" for r in recent[-80:]) or "- (없음)"),
+                max_tokens=16000)
+            keys = [t.key for t in chosen]
+            counts: dict[str, int] = {}
+            posts = []
+            for i, c in enumerate(data.get("candidates") or []):
+                key = c.get("type") if c.get("type") in keys else keys[i // max(1, per_type) % len(keys)]
+                if counts.get(key, 0) >= per_type:
+                    continue
+                counts[key] = counts.get(key, 0) + 1
+                posts.append(self._post_from(f"{len(posts) + 1:02d}", c, key))
+            posts = self.drop_similar(posts, recent)
         for p in posts:
             self.attach_image(p)
         self.save(posts)
@@ -69,9 +80,12 @@ class MindsetConcept(Concept):
             from instagen.core.llm import LLM
 
             self.log(f"문장 {n}개 작성 중…")
-            data = LLM().json(prompts.REEL_SYSTEM, prompts.REEL_USER.format(
+            data = LLM(effort=settings.claude_effort_light).json(prompts.REEL_SYSTEM, prompts.REEL_USER.format(
                 n=n, theme=theme or "(자유)", recent="\n".join(f"- {r}" for r in self._recent()[-60:]) or "- (없음)"))
-        lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()][:n]
+        lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
+        if not self.sample:
+            lines = self.drop_similar_text(lines, self._recent())
+        lines = lines[:n]
         if not lines:
             raise RuntimeError("문장을 만들지 못했습니다. 다시 시도해 주세요.")
         posts = self.load()
@@ -93,7 +107,7 @@ class MindsetConcept(Concept):
         from instagen.core.llm import LLM
         from instagen.core.vision import image_block
 
-        llm = LLM()
+        llm = LLM(effort=settings.claude_effort_light)
         posts = []
         type_list = ", ".join(f"{t.key}({t.name})" for t in TYPES)
         for i, group in enumerate(([list(uploads)] if combine else [[u] for u in uploads]), start):
@@ -119,7 +133,7 @@ class MindsetConcept(Concept):
 
         self.log(f"주제 게시물 작성 중: {topic}")
         type_list = ", ".join(f"{t.key}({t.name})" for t in TYPES)
-        data = LLM().json(prompts.SYSTEM + self.copy_tone_hint(), prompts.TOPIC_USER.format(
+        data = LLM(effort=settings.claude_effort_light).json(prompts.SYSTEM + self.copy_tone_hint(), prompts.TOPIC_USER.format(
             topic=topic, note=note or "(없음)", types=type_list))
         posts = self.load()
         post = self._post_from(f"{len(posts) + 1:02d}", data, data.get("type") if data.get("type") in BY_KEY else TYPES[0].key)
@@ -237,7 +251,14 @@ class MindsetConcept(Concept):
         post.image = ImageAsset(source="placeholder", query=post.image_query)
 
     def _recent(self) -> list[str]:
-        return [h.replace("\n", " ") for h in load_json(self.history_path)] if self.history_path.exists() else []
+        """저장한 게시물 + 최근에 만든 후보 문장 전부 (겹치거나 비슷한 문장을 다시 쓰지 않게)."""
+        out = [h for h in load_json(self.history_path)] if self.history_path.exists() else []
+        for b in self.account.batches()[:30]:
+            try:
+                out += [p["headline"] for p in load_json(b / "posts.json")["posts"]]
+            except Exception:  # noqa: BLE001
+                continue
+        return list(dict.fromkeys(h.replace("\n", " ") for h in out if h))
 
     def after_export(self, posts: list[Post]) -> None:
         hist = load_json(self.history_path) if self.history_path.exists() else []

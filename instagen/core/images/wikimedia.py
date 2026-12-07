@@ -6,7 +6,7 @@ import re
 
 import requests
 
-from instagen.core.images import UA
+from instagen.core.images import UA, guard
 from instagen.core.models import ImageAsset
 
 API = "https://commons.wikimedia.org/w/api.php"
@@ -14,6 +14,7 @@ _OK_LICENSE = re.compile(r"^(cc0|public domain|pd|cc by(-sa)? [0-9.]+|cc by(-sa)
 _TAG = re.compile(r"<[^>]+>")
 
 
+@guard("Wikimedia")
 def search(query: str, limit: int = 8, min_width: int = 900) -> list[ImageAsset]:
     params = {
         "action": "query", "format": "json", "generator": "search",
@@ -44,6 +45,7 @@ def search(query: str, limit: int = 8, min_width: int = 900) -> list[ImageAsset]
     return out
 
 
+@guard("Wikimedia", empty=lambda: None)
 def _commons_file(filename: str, min_width: int = 700) -> ImageAsset | None:
     """Commons 파일 하나의 자유 라이선스 정보. Commons에 없거나(비자유 로컬 파일) 라이선스가 맞지 않으면 None."""
     r = requests.get(API, params={"action": "query", "format": "json", "titles": f"File:{filename}",

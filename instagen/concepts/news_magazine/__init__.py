@@ -67,13 +67,17 @@ class NewsMagazineConcept(Concept):
                           if cats else "분야: 전체. 정치·사회에 치우치지 않게 경제, IT·과학, 생활·문화, 연예, 스포츠 이슈도 "
                           "적절히 섞는다 (정치·사회·국제는 각각 최대 2개). 같은 분야 안에서는 이슈도 순. "
                           f"category는 다음 중 하나: {', '.join(collector.CATEGORIES)}.")
+            recent = self._recent_issues()
             result = LLM().json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
-                date=today_kst(), count=len(items), items=lines, n=count + 8, scope=scope_rule))
+                date=today_kst(), count=len(items), items=lines, n=count + 8, scope=scope_rule,
+                recent="\n".join(f"- {r}" for r in recent[:60]) or "- (없음)"))
             by_id = {it["id"]: it for it in items}
             issues = []
             for iss in result["issues"]:
                 iss["items"] = [by_id[i] for i in iss.get("item_ids", []) if i in by_id]
                 issues.append(iss)
+            fresh = self.drop_similar_text([i.get("title", "") for i in issues], recent, threshold=0.8)
+            issues = [i for i in issues if i.get("title", "") in fresh] or issues
             issues = collector.balance(issues, count, cats)
             mix = {}
             for iss in issues:
@@ -84,6 +88,18 @@ class NewsMagazineConcept(Concept):
         for iss in issues:
             self.log(f"{iss['rank']:>2}. [{iss.get('category', '')}] {iss['title']}")
         return issues
+
+    def _recent_issues(self) -> list[str]:
+        """최근 배치(약 3일치)에서 고른 이슈 제목과 게시물 제목."""
+        out: list[str] = []
+        for b in [x for x in self.account.batches() if x != self.dir][:6]:
+            try:
+                if (b / "issues.json").exists():
+                    out += [i.get("title", "") for i in load_json(b / "issues.json").get("issues", [])]
+                out += [p.get("headline", "").replace("*", "").replace("\n", " ") for p in load_json(b / "posts.json")["posts"]]
+            except Exception:  # noqa: BLE001
+                continue
+        return list(dict.fromkeys(x for x in out if x))
 
     def write(self, issues: list[dict], web_search: bool = True) -> list[Post]:
         if self.sample:

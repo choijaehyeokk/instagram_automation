@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 class Concept(ABC):
     name: str = ""
     description: str = ""
+    has_reel: bool = True   # False면 이미지만 (릴스 영상을 만들지 않음)
 
     def __init__(self, account: "Account", batch_dir: Path | None = None, sample: bool = False, log=print):
         self.account = account
@@ -93,6 +94,48 @@ class Concept(ABC):
                 continue
             break
         return "\n".join(lines).rstrip()
+
+    @staticmethod
+    def _norm(s: str) -> str:
+        return re.sub(r"[^0-9a-zA-Z가-힣]", "", s or "").lower()
+
+    def _is_similar(self, k: str, seen: list[str], threshold: float) -> bool:
+        from difflib import SequenceMatcher
+
+        if not k:
+            return False
+        for s in seen:
+            if k == s or (min(len(k), len(s)) >= 6 and (k in s or s in k)):
+                return True
+            if len(k) >= 6 and SequenceMatcher(None, k, s).ratio() >= threshold:
+                return True
+        return False
+
+    def drop_similar_text(self, texts: list[str], recent: list[str], threshold: float = 0.72) -> list[str]:
+        """이전에 만든 것과 같거나 너무 비슷한 문장을 뺀다 (서로 비슷한 것도 하나만 남김)."""
+        seen = [self._norm(r) for r in recent if r]
+        out = []
+        for t in texts:
+            k = self._norm(t)
+            if self._is_similar(k, seen, threshold):
+                continue
+            seen.append(k)
+            out.append(t)
+        if len(out) < len(texts):
+            self.log(f"이전 게시물과 겹치거나 비슷한 {len(texts) - len(out)}개를 뺐습니다.")
+        return out
+
+    def drop_similar(self, posts: list[Post], recent: list[str], key=None, threshold: float = 0.72,
+                     start: int = 1) -> list[Post]:
+        key = key or (lambda p: p.headline)
+        keep = set(self.drop_similar_text([key(p) for p in posts], recent, threshold))
+        out = []
+        for p in posts:
+            if key(p) in keep:
+                keep.discard(key(p))
+                p.id = f"{start + len(out):02d}"
+                out.append(p)
+        return out
 
     def slides_from(self, data: dict) -> list:
         from instagen.core.models import Slide
@@ -185,7 +228,7 @@ class Concept(ABC):
         """배치의 릴스를 (필요하면 다시 만들어) ZIP 하나로. 카드 PNG만 쓰므로 API 비용 없음."""
         import zipfile
 
-        posts = [p for p in self.load() if not ids or p.id in ids]
+        posts = [p for p in self.load() if (not ids or p.id in ids) and self.has_reel]
         out = self.dir / f"reels_{self.dir.name}.zip"
         with zipfile.ZipFile(out, "w") as z:
             for p in posts:
@@ -213,7 +256,7 @@ class Concept(ABC):
             for n, src in enumerate(self.card_paths(p), 1):
                 shutil.copy(src, sub / f"{n}.png")
             (sub / "caption.txt").write_text(p.full_caption(), encoding="utf-8")
-            if reels:
+            if reels and self.has_reel:
                 rp = self.reel_path(p)
                 if not self.reel_fresh(p):
                     self.make_reel(p)

@@ -1,4 +1,4 @@
-"""factual. — 한국·세계 데이터 시각화. 게시물 1개 = 세로 이미지 1장 (릴스로 올림).
+"""factual. — 한국·세계 데이터 시각화. 게시물 1개 = 세로 이미지 1장 (영상 없이 이미지만, 작업자가 릴스로 올림).
 
 무드(프로필): 흰색→하늘색 그라데이션, 파랑→민트 물결, 네이비 글자, 둥근 그라데이션 막대.
 """
@@ -241,6 +241,7 @@ class FactualConcept(SpecConcept):
     description = "한국·세계 데이터 시각화 (한 장, 출처 필수)"
     sample_file = "factual.json"
     web_search = True
+    has_reel = False
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
     def card_paths(self, post: Post) -> list[Path]:
@@ -248,9 +249,3 @@ class FactualConcept(SpecConcept):
 
     def frames(self, post: Post):
         return [render(post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path)]
-
-    def scenes(self, post: Post):
-        """막대가 1.2초 동안 자라고 그대로 멈춘 화면 (총 10초)."""
-        spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
-        steps = [render(spec, h, lg, p=(k + 1) / 12) for k in range(12)]
-        return [(1.2, lambda t: steps[min(11, int(t * 11.999))]), (8.8, Image.open(self.card_path(post)))]

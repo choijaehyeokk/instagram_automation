@@ -282,7 +282,8 @@ class TimeAttackConcept(SpecConcept):
 
     def prompt_vars(self, count: int, topic: str) -> dict:
         lv = self.account.options.get("levels") or list(LEVELS)
-        return {"levels": ", ".join(f"{x} {LEVELS[x][0]}초" for x in lv if x in LEVELS) + " 를 골고루"}
+        mix = " (HARD·EXTREME 위주, EASY·NORMAL은 간간이)" if len(lv) == len(LEVELS) else " 중에서"
+        return {"levels": ", ".join(f"{x} {LEVELS[x][0]}초" for x in lv if x in LEVELS) + mix}
 
     def post_from(self, pid: str, d: dict) -> Post:
         p = super().post_from(pid, d)

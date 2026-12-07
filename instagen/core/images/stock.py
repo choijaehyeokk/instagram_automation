@@ -4,10 +4,11 @@ from __future__ import annotations
 import requests
 
 from instagen.config import settings
-from instagen.core.images import UA
+from instagen.core.images import UA, guard
 from instagen.core.models import ImageAsset
 
 
+@guard("Pexels")
 def pexels(query: str, limit: int = 8) -> list[ImageAsset]:
     if not settings.pexels_api_key:
         return []
@@ -25,6 +26,7 @@ def pexels(query: str, limit: int = 8) -> list[ImageAsset]:
     ]
 
 
+@guard("Unsplash")
 def unsplash(query: str, limit: int = 8) -> list[ImageAsset]:
     if not settings.unsplash_access_key:
         return []

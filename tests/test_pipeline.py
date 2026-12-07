@@ -37,8 +37,10 @@ class FakeLLM:
             return {"issues": [{"rank": i, "title": f"이슈 {i}", "category": "경제", "why": "", "item_ids": [i]}
                                for i in range(1, 4)]}
         if "Type:" in text:
-            return {"candidates": [{"headline": "문장 하나\n문장 둘", "keyword": "규율", "caption": "본문",
-                                    "hashtags": ["#자기계발"], "image_query": "lion"}] * 2}
+            lines = ["알람을 끈 건 너다", "지쳤다 그래도 한다", "피곤하다는 말 오늘 몇 번 했냐",
+                     "아무도 안 볼 때 하는 것", "시작해야 준비가 된다", "남들보다 느리다 멈춘 적은 없다"]
+            return {"candidates": [{"headline": h, "keyword": "규율", "caption": "본문",
+                                    "hashtags": ["#자기계발"], "image_query": "lion"} for h in lines]}
         return {"type": "stoic", "headline": "테스트 자막\n두 번째 줄", "subline": "보조", "category": "경제",
                 "caption": "리드 문장", "hashtags": ["#오늘의뉴스"], "image_queries": ["Seoul"], "image_query": "lion",
                 "sources": [], "detected": "읽은 내용", "slides": SLIDES}
@@ -256,7 +258,7 @@ def test_news_category_balance():
     assert balance(cands, 3, ["스포츠"])[0]["category"] in ("정치", "스포츠")  # 단일 분야는 그대로
 
 
-@pytest.mark.parametrize("concept,cards,secs", [("factual", 1, 10.0), ("quiz", 12, 3 + 5 * (5 + 3.5) + 4),
+@pytest.mark.parametrize("concept,cards,secs", [("factual", 1, None), ("quiz", 12, 3 + 5 * (5 + 3.5) + 4),
                                                  ("timeattack", 3, None)])
 def test_spec_accounts_sample(A, concept, cards, secs):
     import imageio_ffmpeg
@@ -275,6 +277,10 @@ def test_spec_accounts_sample(A, concept, cards, secs):
         assert Image.open(paths[0]).size == (1080, 1920)
         assert not p.caption.rstrip().endswith("?")
     p = posts[-1]
+    if concept == "factual":  # 이미지만
+        assert not c.has_reel and acc.handle == "@factual.data"
+        assert c.export([p.id], reels=True).joinpath("01", "1.png").exists()
+        return
     c.make_reel(p)
     assert c.reel_fresh(p)
     dur = imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(p)))[1]
@@ -306,3 +312,46 @@ def test_spec_edit_roundtrip(A):
     text = c.spec_json(p).replace("1450.9", "1451")
     c.set_spec(p, text)
     assert p.extra["spec"]["items"][0]["value"] == 1451
+
+
+def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("mindset")
+    acc.options.update(per_type=2, types=["discipline", "stoic"])
+    FakeLLM.calls.clear()
+    c = concept_for(acc)
+    c.auto()
+    assert len(FakeLLM.calls) == 1 and len(c.load()) == 4
+    c2 = concept_for(acc)   # 같은 문장이 또 나오면 이전 배치와 겹치는 것은 빠진다
+    c2.auto()
+    heads = {p.headline for p in c.load()}
+    assert not heads & {p.headline for p in c2.load()}
+
+
+def test_drop_similar_text(A):
+    from instagen.concepts import concept_for
+
+    c = concept_for(A.first_of("mindset"), sample=True)
+    out = c.drop_similar_text(["알람을 끈 건 너다.", "완전히 새로운 문장 하나", "알람을 끈 건, 너다"], ["알람을 끈 건 너다"])
+    assert out == ["완전히 새로운 문장 하나"]
+
+
+def test_image_source_429_is_skipped(monkeypatch):
+    import requests
+
+    from instagen.core import images
+
+    calls = []
+
+    @images.guard("테스트")
+    def search(q, limit=3):
+        calls.append(q)
+        resp = requests.Response()
+        resp.status_code = 429
+        raise requests.HTTPError(response=resp)
+
+    with pytest.raises(RuntimeError):
+        search("a")
+    assert search("b") == [] and calls == ["a"]   # 두 번째부터는 요청하지 않음
+    images._BLOCKED.clear()

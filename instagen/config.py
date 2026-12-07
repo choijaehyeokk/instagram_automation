@@ -26,6 +26,8 @@ def _bool(name: str, default: bool) -> bool:
 class Settings:
     claude_model: str = os.getenv("CLAUDE_MODEL") or "claude-opus-5-5"
     claude_effort: str = os.getenv("CLAUDE_EFFORT") or "high"
+    # 짧은 문장·퀴즈처럼 깊게 생각할 필요가 적은 작업용 (비용 절약). 뉴스·데이터·두뇌 문제는 claude_effort 사용.
+    claude_effort_light: str = os.getenv("CLAUDE_EFFORT_LIGHT") or "medium"
     news_use_web_search: bool = _bool("NEWS_USE_WEB_SEARCH", True)
     pexels_api_key: str = os.getenv("PEXELS_API_KEY", "")
     unsplash_access_key: str = os.getenv("UNSPLASH_ACCESS_KEY", "")

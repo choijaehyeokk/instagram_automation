@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import requests
 
-from instagen.core.images import UA
+from instagen.core.images import UA, guard
 from instagen.core.models import ImageAsset
 
 API = "https://api.openverse.org/v1/images/"
 
 
+@guard("Openverse")
 def search(query: str, limit: int = 6) -> list[ImageAsset]:
     r = requests.get(API, params={"q": query, "license_type": "commercial", "page_size": limit * 2,
                                   "mature": "false", "size": "large"},

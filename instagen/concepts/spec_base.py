@@ -6,6 +6,7 @@ API 없이 확인할 때는 instagen/samples/<컨셉>.json 예시를 쓴다 (sam
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 from instagen.concepts.base import Concept
@@ -19,6 +20,7 @@ class SpecConcept(Concept):
     sample_file = ""
     REEL_VER = "1"
     web_search = False
+    light = False          # True면 낮은 생각 강도(비용 절약)로 작성
 
     # 컨셉마다: SYSTEM / USER / MANUAL_USER 프롬프트
     SYSTEM = ""
@@ -31,15 +33,21 @@ class SpecConcept(Concept):
     def prompt_vars(self, count: int, topic: str) -> dict:
         return {}
 
-    def _recent(self, limit: int = 60) -> list[str]:
-        seen = []
-        for b in self.account.batches()[:15]:
+    def dedupe_keys(self, post: dict) -> list[str]:
+        """이전 게시물과 겹치는지 볼 문장들 (기본: 제목)."""
+        spec = post.get("extra", {}).get("spec", {}) if "extra" in post else post.get("spec", {})
+        return [post.get("headline") or post.get("title") or spec.get("title", "")]
+
+    def _recent(self, limit: int = 120) -> list[str]:
+        """최근 배치들에서 만든 제목(퀴즈는 문제)들. 새로 쓸 때 겹치지 않게 프롬프트에 넣고, 결과도 걸러낸다."""
+        seen: list[str] = []
+        for b in self.account.batches()[:40]:
             try:
                 for p in load_json(b / "posts.json")["posts"]:
-                    seen.append(p.get("headline", ""))
+                    seen += self.dedupe_keys(p)
             except Exception:  # noqa: BLE001
                 continue
-        return [s for s in seen if s][:limit]
+        return list(dict.fromkeys(s for s in seen if s))[:limit]
 
     def post_from(self, pid: str, d: dict) -> Post:
         spec = d.get("spec") or {k: v for k, v in d.items() if k not in ("caption", "hashtags")}
@@ -54,9 +62,10 @@ class SpecConcept(Concept):
         return p
 
     def _llm_posts(self, user, web_search: bool) -> list[dict]:
+        from instagen.config import settings
         from instagen.core.llm import LLM
 
-        data = LLM().json(self.SYSTEM + self.copy_tone_hint_spec(), user, web_search=web_search, max_web_searches=8)
+        data = LLM(effort=settings.claude_effort_light if self.light else None).json(self.SYSTEM + self.copy_tone_hint_spec(), user, web_search=web_search, max_web_searches=8)
         return data.get("posts") if isinstance(data, dict) else data
 
     def copy_tone_hint_spec(self) -> str:
@@ -70,13 +79,27 @@ class SpecConcept(Concept):
         else:
             self.log(f"{count}개 작성 중…" + (f" (주제: {topic})" if topic else ""))
             recent = "\n".join(f"- {r}" for r in self._recent()) or "- (없음)"
-            items = self._llm_posts(self.USER.format(n=count, topic=topic or "(자유, 분야를 골고루)", recent=recent,
+            items = self._llm_posts(self.USER.format(n=count + (1 if self.name != "quiz" else 0), topic=topic or "(자유, 분야를 골고루)", recent=recent,
                                                      **self.prompt_vars(count, topic)), self.web_search)
         posts = self.load()
-        for d in items[:count] if not self.sample else items:
+        if not self.sample:
+            recent_all = self._recent(10_000) + [k for p in posts for k in self.dedupe_keys(asdict(p))]
+            items = self.filter_items(items, recent_all)[:count]
+        for d in items:
             posts.append(self.post_from(f"{len(posts) + 1:02d}", d))
         self.save(posts)
         return posts
+
+    def filter_items(self, items: list[dict], recent: list[str]) -> list[dict]:
+        """이전 게시물과 겹치거나 너무 비슷한 것을 뺀다."""
+        titles = [str(d.get("title") or (d.get("spec") or {}).get("title", "")) for d in items]
+        keep = self.drop_similar_text(titles, recent, threshold=0.8)
+        out = []
+        for t, d in zip(titles, items):
+            if t in keep:
+                keep.remove(t)
+                out.append(d)
+        return out
 
     def topic(self, topic: str, note: str = "", **_) -> list[Post]:
         return self.auto(count=1, topic=f"{topic} {note}".strip())

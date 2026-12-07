@@ -192,8 +192,9 @@ def spec_generate(acc) -> None:
                 c = concept_for(acc, batch_dir=batch, log=log)
                 for p in c.manual(paths, note=note):
                     c.render_one(p)
-                    log(f"{p.id} 릴스 만드는 중…")
-                    c.make_reel(p)
+                    if c.has_reel:
+                        log(f"{p.id} 릴스 만드는 중…")
+                        c.make_reel(p)
                 ss.batch = batch.name
             run_job("만드는 중…", job)
         return
@@ -202,8 +203,7 @@ def spec_generate(acc) -> None:
     topic = c2.text_input("주제·분야 (선택)", key=f"spec_topic_{acc.id}",
                           placeholder={"factual": "예: 한국 vs 세계 커피 소비량", "quiz": "예: 역사·과학 위주",
                                        "timeattack": "예: 도형 방정식만"}[acc.concept])
-    st.caption({"factual": "공식 통계를 웹 검색으로 확인해 한 장짜리 데이터 이미지를 만듭니다 (출처 필수). "
-                           "릴스용 10초 영상도 같이 만들어요.",
+    st.caption({"factual": "공식 통계를 웹 검색으로 확인해 한 장짜리 데이터 이미지를 만듭니다 (출처 필수, 이미지만).",
                 "quiz": "회차마다 5문항(객관식·주관식 섞음)으로 시험지 느낌 릴스를 만듭니다. 정답·해설은 본문에.",
                 "timeattack": "인트로 → 문제 + 카운트다운 → 정답 순서의 릴스를 만듭니다. 자세한 풀이는 본문에."}[acc.concept])
     if st.button(f"✨ {what} 만들기", type="primary", use_container_width=True):
@@ -211,8 +211,9 @@ def spec_generate(acc) -> None:
             c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "auto"), sample=sample, log=log)
             for p in c.auto(count=int(n), topic=topic):
                 c.render_one(p)
-                log(f"{p.id} 영상 만드는 중…")
-                c.make_reel(p)
+                if c.has_reel:
+                    log(f"{p.id} 영상 만드는 중…")
+                    c.make_reel(p)
             ss.batch = c.dir.name
         run_job("만드는 중…", job)
 
@@ -239,7 +240,7 @@ def spec_edit(p: Post, allp: list, idx: int) -> None:
         allp[idx] = p
         c.save(allp)
         c.render_one(p)
-        if c.reel_path(p).exists():
+        if c.has_reel and c.reel_path(p).exists():
             c.make_reel(p)
         st.rerun()
 
@@ -797,7 +798,7 @@ for row in range(0, len(posts), COLS):
                                        key=f"rdl_{batch.name}_{p.id}", use_container_width=True)
             a, b2, r1 = st.columns(3)
             d1, d2 = st.columns(2)
-            if r1.button("🎬 릴스", key=f"reel_{batch.name}_{p.id}", use_container_width=True,
+            if c.has_reel and r1.button("🎬 릴스", key=f"reel_{batch.name}_{p.id}", use_container_width=True,
                          help="이 카드뉴스로 릴스용 세로 영상(1080×1920)을 만듭니다"):
                 with st.spinner("릴스 영상 만드는 중…"):
                     c.make_reel(p)

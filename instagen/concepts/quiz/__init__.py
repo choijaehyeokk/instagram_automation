@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from instagen.concepts.quiz import prompts
 from instagen.concepts.spec_base import SpecConcept
 from instagen.core import draw as D
-from instagen.core.models import Post
+from instagen.core.models import Post, load_json
 
 PAPER = "#EFE8DA"
 NAVY = "#1B2740"
@@ -229,16 +229,44 @@ class QuizConcept(SpecConcept):
     description = "상식 퀴즈 릴스 (5문항, 객관식·주관식)"
     sample_file = "quiz.json"
     REEL_VER = "1"
+    light = True
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
+
+    def dedupe_keys(self, post: dict) -> list[str]:
+        spec = post.get("extra", {}).get("spec", {}) if "extra" in post else post.get("spec", {})
+        return [str(q.get("q", "")) for q in spec.get("questions") or []]
+
+    def filter_items(self, items: list[dict], recent: list[str]) -> list[dict]:
+        """이미 낸 문제와 같거나 비슷한 문항은 빼고, 4문항 이상 남은 회차만 쓴다."""
+        out = []
+        for d in items:
+            qs = (d.get("spec") or {}).get("questions") or []
+            texts = self.drop_similar_text([str(q.get("q", "")) for q in qs], recent, threshold=0.8)
+            keep = [q for q in qs if str(q.get("q", "")) in texts]
+            if len(keep) >= 4:
+                d["spec"]["questions"] = keep[:5]
+                out.append(d)
+                recent = recent + texts
+        return out
 
     def post_from(self, pid: str, d: dict) -> Post:
         p = super().post_from(pid, d)
         spec = p.extra["spec"]
         if "round" not in spec:
-            spec["round"] = int(self.account.options.get("round_start", 1)) + len(self._recent(10_000)) + len(self.load())
+            spec["round"] = int(self.account.options.get("round_start", 1)) + self._made_count()
         p.headline = f"제 {spec['round']}회 상식 능력 평가"
         p.category = "퀴즈"
         return p
+
+    def _made_count(self) -> int:
+        n = len(self.load())
+        for b in self.account.batches():
+            if b != self.dir:
+                try:
+                    n += len(load_json(b / "posts.json")["posts"])
+                except Exception:  # noqa: BLE001
+                    pass
+        return n
 
     def card_paths(self, post: Post) -> list[Path]:
         n = len(post.extra.get("spec", {}).get("questions") or [])
