@@ -1,6 +1,8 @@
 """컨셉: 오늘의 대한민국 10대 이슈 인스타그램 매거진 (실사진 + 요약 자막 + 두괄식 본문)."""
 from __future__ import annotations
 
+import re
+
 from pathlib import Path
 
 from instagen.concepts.base import Concept
@@ -14,18 +16,15 @@ from instagen.core.storage import today_kst
 SAMPLES = ROOT / "instagen" / "samples"
 
 # 사진을 끝내 못 찾았을 때 분야별 기본 검색어 (영어)
-CATEGORY_QUERIES = {
-    "정치": ["National Assembly Seoul", "Korean flag government building"],
-    "경제": ["Seoul financial district", "stock market screen"],
-    "사회": ["Seoul street people", "Korean city crowd"],
-    "국제": ["world map globe", "United Nations headquarters"],
-    "IT/과학": ["semiconductor chip", "data center servers"],
-    "IT": ["semiconductor chip", "smartphone technology"],
-    "생활": ["Seoul apartment buildings", "supermarket shopping"],
-    "문화": ["concert stage lights", "museum exhibition"],
-    "연예": ["concert stage lights", "red carpet"],
-    "스포츠": ["stadium crowd", "football match"],
-}
+
+
+def clear_auto_solid(post: Post) -> None:
+    """사진을 못 찾아 자동으로 단색 표지로 바꿨던 설정을 되돌린다 (사진이 생겼을 때)."""
+    post.extra.pop("image_note", None)
+    if post.extra.pop("auto_solid", None):
+        over = dict(post.extra.get("style_override") or {})
+        over.pop("bg_mode", None)
+        post.extra["style_override"] = over
 
 
 class NewsMagazineConcept(Concept):
@@ -156,12 +155,15 @@ class NewsMagazineConcept(Concept):
         return Post(id=pid, concept=self.name, headline=data["headline"], subline=data.get("subline", ""),
                     caption=self.no_question_ending(data["caption"]), category=data.get("category") or category,
                     hashtags=data.get("hashtags", []), image_query=" | ".join(data.get("image_queries", [])),
-                    sources=sources, extra=extra, slides=self.slides_from(data))
+                    sources=sources, extra={**extra, "image_entities": [str(x) for x in data.get("image_entities", [])][:4]},
+                    slides=self.slides_from(data))
 
     def attach_photo(self, post: Post) -> None:
-        """표지·내용 카드 사진을 채운다. 표지는 반드시 사진이 들어가도록 여러 경로를 차례로 시도한다.
-        ① photos/NN.jpg (직접 넣은 사진) ② 정책브리핑 등 공공누리 보도자료 대표사진 ③ Wikimedia Commons
-        ④ Openverse(CC) ⑤ Pexels·Unsplash(키 있을 때) ⑥ (옵션) 언론사 기사 대표사진 ⑦ 분야 기본 검색어"""
+        """표지·내용 카드에 기사와 사실적으로 맞는 사진을 넣는다. (계정 전체에서 한 번 쓴 사진은 다시 쓰지 않음)
+        ① photos/NN.jpg (직접 넣은 사진) ② 정책브리핑 등 공공누리 보도자료 대표사진
+        ③ 기사 속 인물·기관·장소의 위키백과 대표사진 (Commons 자유 라이선스)
+        ④ Wikimedia · Openverse · Pexels · Unsplash 검색 결과 중 기사 키워드와 맞는 사진 (점수순)
+        ⑤ (옵션) 언론사 기사 대표사진 ⑥ 못 찾으면 엉뚱한 사진 대신 단색 표지 + 안내"""
         self._attach_cover(post)
         if self.sample:
             return
@@ -172,26 +174,87 @@ class NewsMagazineConcept(Concept):
             if manual:
                 sl.image = manual
                 continue
-            for cand in self._candidates([sl.image_query], quick=True):
-                try:
-                    sl.image = download(cand, self.dir / "images", f"{post.id}_{n}")
-                    break
-                except Exception as e:  # noqa: BLE001
-                    self.log(f"다운로드 실패: {e}")
+            best = self._best([sl.image_query], self._keywords(post, extra=sl.image_query), quick=True)
+            if best:
+                sl.image = self._take(best, f"{post.id}_{n}") or sl.image
 
-    def _candidates(self, queries: list[str], quick: bool = False):
-        """검색어별로 자유 라이선스 사진 후보를 순서대로 내놓는다."""
+    # ---- 사진 고르기 ----
+    @property
+    def used_path(self) -> Path:
+        return self.account.dir / "used_images.json"
+
+    def _used(self) -> set[str]:
+        if not hasattr(self, "_used_cache"):
+            if self.used_path.exists():
+                self._used_cache = set(load_json(self.used_path))
+            else:  # 처음이면 지금까지 만든 배치들에서 쓴 사진을 모아 시작 (어제 쓴 사진도 피하게)
+                used = set()
+                for b in self.account.batches():
+                    if b == self.dir:
+                        continue
+                    for p in load_posts(b / "posts.json")[0]:
+                        for a in [p.image] + [s.image for s in p.slides]:
+                            if a.source not in ("", "placeholder", "local") and (a.page_url or a.url):
+                                used.add(self._key(a))
+                self._used_cache = used
+        return self._used_cache
+
+    @staticmethod
+    def _key(a: ImageAsset) -> str:
+        return (a.page_url or a.url).split("?")[0]
+
+    def _take(self, asset: ImageAsset, name: str) -> ImageAsset | None:
+        """내려받고 '사용함'으로 기록 (다음 배치에서 같은 사진을 다시 안 쓰게)."""
+        try:
+            got = download(asset, self.dir / "images", name)
+        except Exception as e:  # noqa: BLE001
+            self.log(f"다운로드 실패: {e}")
+            return None
+        used = self._used()
+        used.add(self._key(asset))
+        save_json(self.used_path, sorted(used)[-3000:])
+        return got
+
+    @staticmethod
+    def _keywords(post: Post, extra: str = "") -> list[str]:
+        words = list((post.extra or {}).get("image_entities") or [])
+        text = " ".join([post.image_query, extra] + words)
+        stop = {"the", "of", "and", "in", "on", "a", "an", "for", "with", "korea", "korean", "south", "seoul",
+                "photo", "city", "building", "people", "press", "conference"}
+        toks = {w.lower() for w in re.findall(r"[A-Za-z][A-Za-z\-]{2,}|[가-힣]{2,}", text)} - stop
+        return sorted(toks)
+
+    @staticmethod
+    def _score(asset: ImageAsset, keywords: list[str]) -> int:
+        hay = f"{asset.title} {asset.page_url}".lower().replace("_", " ")
+        return sum(1 for k in keywords if k in hay)
+
+    def _best(self, queries: list[str], keywords: list[str], quick: bool = False) -> ImageAsset | None:
+        """여러 소스에서 후보를 모아, 안 쓴 사진 중 기사 키워드와 가장 많이 겹치는 것을 고른다 (1개 이상 겹쳐야 함)."""
         sources = [("Wikimedia", wikimedia.search), ("Openverse", openverse.search)]
         if not quick:
             sources += [("Pexels", stock.pexels), ("Unsplash", stock.unsplash)]
-        for q in queries:
+        used, seen = self._used(), set()
+        best, best_score = None, 0
+        for rank, q in enumerate(queries):
             for name, fn in sources:
                 try:
-                    found = fn(q, limit=3)
+                    found = fn(q, limit=6)
                 except Exception as e:  # noqa: BLE001
                     self.log(f"{name} 검색 실패({q}): {e}")
                     continue
-                yield from found[:2]
+                for a in found:
+                    k = self._key(a)
+                    if k in used or k in seen:
+                        continue
+                    seen.add(k)
+                    # 구체적인 검색어(앞쪽)에서 나온 사진에 약간 가산점
+                    score = self._score(a, keywords) * 10 + (len(queries) - rank)
+                    if self._score(a, keywords) and score > best_score:
+                        best, best_score = a, score
+            if best_score >= 20:  # 키워드 2개 이상 맞으면 충분
+                break
+        return best
 
     def _attach_cover(self, post: Post) -> None:
         manual = find_numbered(self.dir / "photos", post.id)
@@ -201,39 +264,51 @@ class NewsMagazineConcept(Concept):
         if self.sample:
             post.image = ImageAsset(source="placeholder")
             return
+        used = self._used()
         links = post.extra.get("links") or []
-        # ② 공공누리 보도자료 사진 (정책브리핑 등)
+        # ② 공공누리 보도자료 사진 (정책브리핑 등) — 기사 자체의 사진이라 가장 정확
         for ln in links:
             if ogimage.is_public(ln.get("url", "")):
                 asset = ogimage.fetch(ln["url"], ln.get("publisher", ""))
-                if asset and self._try_download(post, asset):
+                if asset and self._key(asset) not in used and self._set_cover(post, asset, "보도자료 사진"):
                     return
-        # ③~⑤ 자유 라이선스 / 스톡
-        queries = [q.strip() for q in post.image_query.split("|") if q.strip()]
-        for cand in self._candidates(queries):
-            if self._try_download(post, cand):
+        # ③ 기사 속 인물·기관·장소의 위키백과 대표사진
+        for ent in (post.extra or {}).get("image_entities") or []:
+            try:
+                asset = wikimedia.entity_image(ent)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"위키백과 사진 검색 실패({ent}): {e}")
+                continue
+            if asset and self._key(asset) not in used and self._set_cover(post, asset, f"'{ent}' 대표사진"):
                 return
-        # ⑥ 언론사 대표사진 (계정 옵션으로 켠 경우만)
+        # ④ 검색 결과 중 기사 키워드와 맞는 사진
+        queries = [q.strip() for q in post.image_query.split("|") if q.strip()]
+        best = self._best(queries, self._keywords(post))
+        if best and self._set_cover(post, best, "검색 사진"):
+            return
+        # ⑤ 언론사 대표사진 (계정 옵션으로 켠 경우만)
         if self.account.options.get("press_images"):
             for ln in links:
                 asset = ogimage.fetch(ln.get("url", ""), ln.get("publisher", ""))
-                if asset and self._try_download(post, asset):
+                if asset and self._key(asset) not in used and self._set_cover(post, asset, "기사 대표사진"):
                     return
-        # ⑦ 분야 기본 검색어로 마지막 시도
-        fallback = CATEGORY_QUERIES.get(post.category, ["Seoul city"]) + list(self.account.spec.image_subjects[:2])
-        for cand in self._candidates(fallback):
-            if self._try_download(post, cand):
-                return
+        # ⑥ 기사와 맞는 사진이 없으면 엉뚱한 사진 대신 단색 표지
         post.image = ImageAsset(source="placeholder", query=post.image_query)
-        self.log(f"{post.id}: 사진을 찾지 못했습니다. 편집 화면에서 사진을 직접 올려주세요.")
+        over = dict(post.extra.get("style_override") or {})
+        over["bg_mode"] = "solid"
+        post.extra["style_override"] = over
+        post.extra["auto_solid"] = True
+        post.extra["image_note"] = "기사와 맞는 무료 사진을 못 찾아 단색 표지로 만들었어요. 편집에서 사진을 올려 주세요."
+        self.log(f"{post.id}: 기사와 맞는 사진을 찾지 못해 단색 표지로 만들었습니다. 편집 화면에서 사진을 올릴 수 있어요.")
 
-    def _try_download(self, post: Post, asset: ImageAsset) -> bool:
-        try:
-            post.image = download(asset, self.dir / "images", post.id)
+    def _set_cover(self, post: Post, asset: ImageAsset, how: str) -> bool:
+        got = self._take(asset, post.id)
+        if got:
+            post.image = got
+            clear_auto_solid(post)
+            self.log(f"{post.id}: {how} — {asset.title[:60] or asset.page_url}")
             return True
-        except Exception as e:  # noqa: BLE001
-            self.log(f"다운로드 실패: {e}")
-            return False
+        return False
 
     def render(self, only=None, **kw) -> list[Path]:
         outs = super().render(only, **kw)
@@ -246,7 +321,7 @@ class NewsMagazineConcept(Concept):
         for p in posts:
             lines += [f"## {p.id}. {p.headline.replace(chr(10), ' ')}", f"- 분야: {p.category}"]
             if p.image.source == "placeholder":
-                lines.append("- ⚠️ 실사진 필요")
+                lines.append("- ⚠️ 기사와 맞는 사진 없음 → 단색 표지 (편집에서 사진 올리기)")
             else:
                 lines.append(f"- 사진: {p.image.credit_line() or p.image.path} {p.image.page_url}")
             for s in p.sources[:5]:

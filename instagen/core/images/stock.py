@@ -19,7 +19,8 @@ def pexels(query: str, limit: int = 8) -> list[ImageAsset]:
     r.raise_for_status()
     return [
         ImageAsset(url=p["src"].get("large2x") or p["src"]["original"], page_url=p.get("url", ""),
-                   source="pexels", license="Pexels License", author=p.get("photographer", ""), query=query)
+                   source="pexels", license="Pexels License", author=p.get("photographer", ""), query=query,
+                   title=p.get("alt") or "")
         for p in r.json().get("photos", [])
     ]
 
@@ -36,7 +37,8 @@ def unsplash(query: str, limit: int = 8) -> list[ImageAsset]:
     out = []
     for p in r.json().get("results", []):
         out.append(ImageAsset(url=p["urls"]["regular"], page_url=p["links"]["html"], source="unsplash",
-                              license="Unsplash License", author=p["user"]["name"], query=query))
+                              license="Unsplash License", author=p["user"]["name"], query=query,
+                              title=" ".join(x for x in (p.get("alt_description"), p.get("description")) if x)))
         # Unsplash API 가이드라인: 다운로드 시 download_location 호출
         try:
             requests.get(p["links"]["download_location"],

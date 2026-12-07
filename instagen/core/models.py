@@ -18,6 +18,7 @@ class ImageAsset:
     license: str = ""         # CC BY-SA 4.0, Pexels License ...
     author: str = ""
     query: str = ""           # 검색에 사용한 키워드
+    title: str = ""           # 사진 제목·설명 (기사와 관련 있는지 점수 매길 때 사용)
 
     def credit_line(self) -> str:
         if self.source in ("", "placeholder"):

@@ -67,7 +67,8 @@ class Concept(ABC):
         if n > 1:
             parts.append(
                 f"[카드뉴스 구성] 이 게시물은 카드뉴스 {n}장 세트다. 1장은 표지(headline/subline), "
-                f"그 뒤 내용 카드 {n - 1}장을 JSON의 \"slides\" 배열로 함께 출력한다.\n"
+                f"그 뒤 내용 카드를 정확히 {n - 1}장, JSON의 \"slides\" 배열로 함께 출력한다. "
+                f"(slides 배열 길이 = {n - 1}, 더 적거나 많으면 안 된다)\n"
                 "각 카드: {\"title\": \"카드 제목 8~22자\", \"body\": \"카드 내용 60~150자, 2~4문장\", "
                 "\"image_query\": \"이 카드 배경 사진 영어 검색어\"}\n"
                 "표지는 3초 안에 눈길을 끄는 후킹 문장, 내용 카드는 한 장에 한 포인트씩 흐름 있게, "
@@ -102,6 +103,8 @@ class Concept(ABC):
             if isinstance(x, dict) and (x.get("title") or x.get("body")):
                 out.append(Slide(title=str(x.get("title", "")), body=str(x.get("body", "")),
                                  image_query=str(x.get("image_query", ""))))
+        if limit and len(out) < limit:
+            self.log(f"⚠️ 내용 카드가 {len(out)}장만 나왔습니다 (설정 {limit}장).")
         return out[:limit]
 
     def topic(self, topic: str, note: str = "", **opts) -> list[Post]:

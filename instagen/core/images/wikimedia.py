@@ -33,11 +33,55 @@ def search(query: str, limit: int = 8, min_width: int = 900) -> list[ImageAsset]
         if not _OK_LICENSE.match(lic.strip()):
             continue
         author = html.unescape(_TAG.sub("", (meta.get("Artist") or {}).get("value", ""))).strip()
+        desc = html.unescape(_TAG.sub(" ", (meta.get("ImageDescription") or {}).get("value", "")))
         out.append(ImageAsset(
-            url=info.get("thumburl") or info.get("url", ""),
+            title=f"{page.get('title', '')} {desc}"[:400], url=info.get("thumburl") or info.get("url", ""),
             page_url=info.get("descriptionurl", ""),
             source="wikimedia", license=lic, author=author[:60], query=query,
         ))
         if len(out) >= limit:
             break
     return out
+
+
+def _commons_file(filename: str, min_width: int = 700) -> ImageAsset | None:
+    """Commons 파일 하나의 자유 라이선스 정보. Commons에 없거나(비자유 로컬 파일) 라이선스가 맞지 않으면 None."""
+    r = requests.get(API, params={"action": "query", "format": "json", "titles": f"File:{filename}",
+                                  "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1600},
+                     headers={"User-Agent": UA}, timeout=20)
+    r.raise_for_status()
+    for page in ((r.json().get("query") or {}).get("pages") or {}).values():
+        info = (page.get("imageinfo") or [{}])[0]
+        if info.get("mime") not in ("image/jpeg", "image/png") or info.get("width", 0) < min_width:
+            return None
+        meta = info.get("extmetadata") or {}
+        lic = (meta.get("LicenseShortName") or {}).get("value", "")
+        if not _OK_LICENSE.match(lic.strip()):
+            return None
+        author = html.unescape(_TAG.sub("", (meta.get("Artist") or {}).get("value", ""))).strip()
+        return ImageAsset(url=info.get("thumburl") or info.get("url", ""), page_url=info.get("descriptionurl", ""),
+                          source="wikimedia", license=lic, author=author[:60], title=page.get("title", ""))
+    return None
+
+
+def entity_image(name: str, langs: tuple[str, ...] = ("ko", "en")) -> ImageAsset | None:
+    """인물·기관·장소 이름 → 위키백과 문서의 대표 사진 (Commons 자유 라이선스일 때만).
+    예: '한국은행' → 한국은행 본관 사진, 정치인 이름 → 공식 활동 사진."""
+    for lang in langs:
+        try:
+            r = requests.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+                "action": "query", "format": "json", "titles": name, "redirects": 1,
+                "prop": "pageimages", "piprop": "name"}, headers={"User-Agent": UA}, timeout=15)
+            r.raise_for_status()
+        except requests.RequestException:
+            continue
+        for page in ((r.json().get("query") or {}).get("pages") or {}).values():
+            file = page.get("pageimage")
+            if not file:
+                continue
+            asset = _commons_file(file)
+            if asset:
+                asset.query = name
+                asset.title = f"{name} {asset.title}"
+                return asset
+    return None

@@ -22,7 +22,8 @@ def search(query: str, limit: int = 6) -> list[ImageAsset]:
         if it.get("license") in ("cc0", "pdm"):
             lic = "CC0" if it.get("license") == "cc0" else "Public domain"
         out.append(ImageAsset(url=it["url"], page_url=it.get("foreign_landing_url", ""), source="openverse",
-                              license=lic, author=(it.get("creator") or "")[:60], query=query))
+                              license=lic, author=(it.get("creator") or "")[:60], query=query,
+                              title=" ".join([it.get("title") or ""] + [x.get("name", "") for x in (it.get("tags") or [])])[:400]))
         if len(out) >= limit:
             break
     return out

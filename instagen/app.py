@@ -330,6 +330,15 @@ with st.sidebar:
     # -------------------------------------------------- 생성
     with t_gen:
         mode = st.segmented_control("방식", ["자동생성", "수동생성"], default="자동생성")
+
+        def _on_slides(k=f"gen_slides_{acc.id}"):
+            a = A.load(acc.id)
+            a.options["slides"] = int(ss[k])
+            a.save()
+
+        st.number_input("카드 장수 (표지 포함, 이 값으로 바로 생성)", 1, 10, int(acc.options.get("slides", 4)),
+                        key=f"gen_slides_{acc.id}", on_change=_on_slides,
+                        help="1장이면 이미지 한 장짜리 게시물. 바꾸면 바로 저장돼요.")
         if mode == "수동생성":
             st.caption("기사 캡쳐, 해외 게시물, 사진을 올리면 내용을 파악해 우리 템플릿·톤의 카드뉴스로 새로 씁니다. "
                        "원문 문장은 그대로 옮기지 않습니다.")
@@ -616,6 +625,10 @@ def edit_dialog(pid: str) -> None:
             attach(p)
             if keep:  # 표지는 유지, 내용 카드만 새로 찾음
                 p.image = keep
+        if p.image.path and p.extra.get("auto_solid"):
+            from instagen.concepts.news_magazine import clear_auto_solid
+
+            clear_auto_solid(p)
         allp[idx] = p
         c.save(allp)
         c.render_one(p, idx + 1, len(allp))
@@ -647,6 +660,8 @@ for row in range(0, len(posts), COLS):
             label = BY_KEY[p.category].name if p.category in BY_KEY else p.category
             order = f" · ✅ {sel_now.index(p.id) + 1}번" if p.id in sel_now else ""
             st.markdown(f"**{p.id}** · {label} · {n_total}장{order}")
+            if p.extra.get("image_note"):
+                st.caption(f"⚠️ {p.extra['image_note']}")
 
             srcs = p.extra.get("uploads") or []
             if srcs:

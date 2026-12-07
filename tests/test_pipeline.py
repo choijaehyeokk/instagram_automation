@@ -208,3 +208,35 @@ def test_caption_never_ends_with_question():
     assert Concept.no_question_ending("핵심이다.\n\n여러분 생각은 어떠세요?") == "핵심이다."
     assert Concept.no_question_ending("핵심이다.\n\n공유해볼까요? 💬") == "핵심이다."
     assert Concept.no_question_ending("핵심이다.\n\n필요한 날 다시 보려면 저장.").endswith("저장.")
+
+
+def test_news_photo_relevance_and_no_reuse(A, fake, monkeypatch):
+    import importlib
+
+    from instagen.concepts import concept_for
+    from instagen.core.models import ImageAsset, Post
+
+    news = importlib.import_module("instagen.concepts.news_magazine")
+    pool = [ImageAsset(url=f"https://img/{i}.jpg", page_url=f"https://commons/{i}", source="wikimedia",
+                       title=t) for i, t in enumerate(["Random cat", "Bank of Korea headquarters", "Bank of Korea night"])]
+    monkeypatch.setattr(news.wikimedia, "search", lambda q, limit=6: list(pool))
+    monkeypatch.setattr(news.wikimedia, "entity_image", lambda name: None)
+
+    def fake_dl(asset, d, name):
+        asset.path = str(d / f"{name}.jpg")
+        return asset
+
+    monkeypatch.setattr(news, "download", fake_dl)
+    acc = A.first_of("news")
+    c = concept_for(acc)
+
+    def mk(pid):
+        return Post(id=pid, concept="news", headline="h", caption="c", image_query="Bank of Korea headquarters",
+                    extra={"image_entities": ["Bank of Korea"]})
+
+    p1, p2, p3 = mk("01"), mk("02"), mk("03")
+    for p in (p1, p2, p3):
+        c._attach_cover(p)
+    assert p1.image.title == "Bank of Korea headquarters"   # 키워드가 가장 많이 맞는 사진
+    assert p2.image.title == "Bank of Korea night"          # 이미 쓴 사진은 다시 안 씀
+    assert p3.image.source == "placeholder" and p3.extra["style_override"]["bg_mode"] == "solid"  # 엉뚱한 고양이 사진 대신 단색

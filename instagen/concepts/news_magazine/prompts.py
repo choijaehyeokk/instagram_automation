@@ -54,13 +54,16 @@ WRITE_SYSTEM = """당신은 20~40대 독자가 사랑하는 인스타그램 뉴�
 - 제공된 기사 정보와 (가능하면) 웹 검색으로 확인한 사실만 쓴다. 확인 안 된 수치·발언은 쓰지 않는다.
 - 혐의 단계의 사건은 '혐의', '의혹' 등으로 정확히 표현한다.
 
-[이미지 검색어]
-- image_queries: Wikimedia Commons에서 이 이슈를 대표할 '실제 사진'을 찾기 위한 영어 검색어 3개.
-  관련 기관 건물, 장소, 공인(공식 활동 사진), 사물 등 구체적 고유명사 위주. (예: "Bank of Korea building", "National Assembly Proceeding Hall Seoul")
+[사진 — 기사와 사실적으로 맞는 실제 사진을 찾기 위한 정보]
+- image_entities: 이 기사의 핵심 고유명사 2~4개 (인물 실명, 기관·기업, 장소, 제품). 위키백과 문서 제목처럼 정확히.
+  예) ["한국은행", "이창용"]  /  ["삼성전자", "HBM"]  /  ["국회의사당"]
+- image_queries: 이 기사 장면을 찾을 영어 검색어 3개. 가장 구체적인 것부터 (고유명사 + 장면).
+  예) "Bank of Korea headquarters Seoul", "Lee Chang-yong press conference", "Korean won banknotes"
+  막연한 단어("city", "business", "people")만으로 된 검색어는 쓰지 않는다.
 
 반드시 JSON만 출력:
 {"headline": "...", "subline": "...", "category": "경제", "caption": "...", "hashtags": ["#오늘의뉴스", "..."],
- "image_queries": ["...", "...", "..."], "sources": [{"title": "...", "url": "...", "publisher": "..."}]}"""
+ "image_entities": ["...", "..."], "image_queries": ["...", "...", "..."], "sources": [{"title": "...", "url": "...", "publisher": "..."}]}"""
 
 WRITE_USER = """오늘 날짜: {date} (KST)
 이슈 {rank}/10 · 분야: {category}
