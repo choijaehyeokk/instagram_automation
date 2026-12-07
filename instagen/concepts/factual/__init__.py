@@ -346,6 +346,10 @@ def _line(img, d, spec, box, shown: int, p: float) -> None:
         r = 18 if big else 12
         d.ellipse((x - r, y - r, x + r, y + r), fill="white", outline=RED if big else NAVY, width=7 if big else 5)
         vt = _fmt(vals[i], unit, like=items[i].get("value"))
+        slot = (px1 - px0) / (n - 1) * 0.92
+        ff = vf
+        while ff.getlength(vt) > slot and ff.size > 18:
+            ff = D.font(FONT, "black", ff.size - 2)
         if big:
             bf = D.font(FONT, "black", 46)
             w = bf.getlength(vt) + 44
@@ -353,7 +357,7 @@ def _line(img, d, spec, box, shown: int, p: float) -> None:
             D.paste_gradient_rounded(img, (bx, y - 104, bx + w, y - 34), RED, MINT, 30)
             d.text((bx + 22, y - 99), vt, font=bf, fill="white")
         else:
-            D.center_text(d, x, y - vf.size - 30, vt, vf, NAVY)
+            D.center_text(d, x, y - ff.size - 30, vt, ff, NAVY)
     # 맨 앞에서 움직이는 점
     hx, hy = path[-1]
     if not (shown == n and p >= 0.999):
@@ -403,7 +407,7 @@ def _donut(img, d, spec, box, shown: int, p: float) -> None:
         q = 1.0 if shown >= n or k != shown - 1 else p
         vt = _fmt(_count(vals[k], q), unit, like=items[k].get("value"))
         bf = D.font(FONT, "black", int(size * 0.15))
-        D.center_text(d, cx, cy - bf.size * 0.75, vt, bf, PALETTE[k % len(PALETTE)] if k else RED)
+        D.center_text(d, cx, cy - bf.size * 0.75, vt, bf, D.mix(PALETTE[k % len(PALETTE)], INK, 0.0 if k < 2 else 0.35))
         lf = D.font(FONT, "black", int(size * 0.06))
         lab = str(items[k].get("label", ""))
         while lf.getlength(lab) > hole * 1.7 / s * 2 and lf.size > 18:
@@ -477,9 +481,15 @@ def _versus(img, d, spec, box, shown: int, p: float) -> None:
         D.paste_gradient_rounded(img, (x0, ty, mid, ty + 44), RED, SKY, 22)
         D.paste_gradient_rounded(img, (mid, ty, x1, ty + 44), "#7DD3C8", MINT, 22)
         sf = D.font(FONT, "black", 28)
-        d.text((x0 + 22, ty + 6), f"{share * 100:.0f}%", font=sf, fill="white")
-        t2 = f"{(1 - share) * 100:.0f}%"
-        d.text((x1 - 22 - sf.getlength(t2), ty + 6), t2, font=sf, fill="white")
+        t1, t2 = f"{share * 100:.0f}%", f"{(1 - share) * 100:.0f}%"
+        if mid - x0 > sf.getlength(t1) + 44:
+            d.text((x0 + 22, ty + 6), t1, font=sf, fill="white")
+        else:
+            d.text((x0 + 4, ty - 40), t1, font=sf, fill=RED)
+        if x1 - mid > sf.getlength(t2) + 44:
+            d.text((x1 - 22 - sf.getlength(t2), ty + 6), t2, font=sf, fill="white")
+        else:
+            d.text((x1 - 4 - sf.getlength(t2), ty - 40), t2, font=sf, fill="#0F9F8F")
         lo = min(vals) or 1
         ratio = max(vals) / lo
         if e > 0.6:
