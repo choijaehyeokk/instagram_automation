@@ -76,7 +76,7 @@ class MindsetConcept(Concept):
             raise RuntimeError("문장을 만들지 못했습니다. 다시 시도해 주세요.")
         posts = self.load()
         tags = data.get("hashtags", [])
-        tail = (data.get("caption", "").strip().splitlines() or [""])[-1]
+        tail = (self.no_question_ending(data.get("caption", "")).strip().splitlines() or [""])[-1]
         for line in lines:
             body = line.replace("\n", " ")
             post = Post(id=f"{len(posts) + 1:02d}", concept=self.name, headline=line,
@@ -133,7 +133,7 @@ class MindsetConcept(Concept):
     def _post_from(self, pid: str, c: dict, type_key: str) -> Post:
         t = BY_KEY[type_key]
         return Post(id=pid, concept=self.name, headline=c["headline"], subline=c.get("subline", ""),
-                    caption=c["caption"], category=t.key, hashtags=c.get("hashtags", []),
+                    caption=self.no_question_ending(c["caption"]), category=t.key, hashtags=c.get("hashtags", []),
                     image_query=c.get("image_query") or t.image_keywords[0],
                     extra={"keyword": c.get("keyword", ""), "author": c.get("author", ""),
                            "form": c.get("form", ""), "quote_en": c.get("quote_en", ""),

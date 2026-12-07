@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+import re
+
 import shutil
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -69,9 +71,27 @@ class Concept(ABC):
                 "각 카드: {\"title\": \"카드 제목 8~22자\", \"body\": \"카드 내용 60~150자, 2~4문장\", "
                 "\"image_query\": \"이 카드 배경 사진 영어 검색어\"}\n"
                 "표지는 3초 안에 눈길을 끄는 후킹 문장, 내용 카드는 한 장에 한 포인트씩 흐름 있게, "
-                "마지막 카드는 핵심 정리 또는 생각해볼 질문. 캡션 본문은 카드 내용을 확장해 설명한다."
+                "마지막 카드는 핵심 정리(질문으로 끝내지 않는다). 캡션 본문은 카드 내용을 확장해 설명한다."
             )
         return ("\n\n" + "\n\n".join(parts)) if parts else ""
+
+    @staticmethod
+    def no_question_ending(caption: str) -> str:
+        """본문이 질문·참여 유도 문장(의견? 공유해볼까요? 댓글로…)으로 끝나면 그 줄을 뺀다."""
+        lines = (caption or "").rstrip().split("\n")
+        pat = re.compile(r"(\?\s*[💬🙋👇🤔]*\s*$)|공유해|댓글|의견을|생각은|어떻게 생각|느낀 ?점|알려주세요|남겨주세요")
+        while lines:
+            last = lines[-1].strip()
+            if not last or last.startswith("#"):
+                if not last:
+                    lines.pop()
+                    continue
+                break
+            if pat.search(last):
+                lines.pop()
+                continue
+            break
+        return "\n".join(lines).rstrip()
 
     def slides_from(self, data: dict) -> list:
         from instagen.core.models import Slide

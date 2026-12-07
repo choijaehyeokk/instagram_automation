@@ -200,3 +200,11 @@ def test_mindset_black_reel_set(A):
     z = c.reels_zip([posts[0].id, posts[1].id], log=lambda m: None)
     assert len(zipfile.ZipFile(z).namelist()) == 4
     assert imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(posts[0])))[1] == 6.0
+
+
+def test_caption_never_ends_with_question():
+    from instagen.concepts.base import Concept
+
+    assert Concept.no_question_ending("핵심이다.\n\n여러분 생각은 어떠세요?") == "핵심이다."
+    assert Concept.no_question_ending("핵심이다.\n\n공유해볼까요? 💬") == "핵심이다."
+    assert Concept.no_question_ending("핵심이다.\n\n필요한 날 다시 보려면 저장.").endswith("저장.")

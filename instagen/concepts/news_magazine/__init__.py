@@ -154,7 +154,7 @@ class NewsMagazineConcept(Concept):
     # ---------- 공통 ----------
     def _post_from(self, pid: str, data: dict, category: str, sources: list, extra: dict) -> Post:
         return Post(id=pid, concept=self.name, headline=data["headline"], subline=data.get("subline", ""),
-                    caption=data["caption"], category=data.get("category") or category,
+                    caption=self.no_question_ending(data["caption"]), category=data.get("category") or category,
                     hashtags=data.get("hashtags", []), image_query=" | ".join(data.get("image_queries", [])),
                     sources=sources, extra=extra, slides=self.slides_from(data))
 
