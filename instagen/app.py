@@ -154,7 +154,8 @@ def spec_settings(acc) -> None:
         o["levels"] = st.multiselect("난이도 (비우면 전체)", TA_LEVELS, default=[x for x in o.get("levels", []) if x in TA_LEVELS],
                                      format_func=lambda k: f"{tier_label(k)} ({TIERS[k][2]}초)")
     if acc.concept == "quiz":
-        o["round_start"] = st.number_input("회차 시작 번호", 1, 9999, int(o.get("round_start", 1)))
+        o["round_start"] = st.number_input("회차 시작 번호 (다음에 만들 회차)", 1, 9999, int(o.get("round_start", 1)),
+                                           help="여기부터 번호를 매기고, 만들고 나면 다음 번호로 자동으로 넘어가요.")
     copy_tone = st.text_area("스타일 샘플 (글 톤 예시, 선택)", s.copy_tone, height=100)
     st.caption("디자인은 프로필 무드에 맞춘 전용 템플릿을 씁니다 (factual: 흰·하늘 데이터 카드, "
                "상식평가원: 크림 시험지, 타임어택: 네온 보라).")
@@ -207,9 +208,23 @@ def spec_generate(acc) -> None:
         a.options["count"] = int(ss[nk])
         a.save()
 
-    label = {"factual": "이미지 수", "quiz": "회차 수 (릴스 편 수)", "timeattack": "문제 수 (릴스 편 수)"}[acc.concept]
+    label = {"factual": "이미지 수", "quiz": "게시물(릴스) 수", "timeattack": "문제 수 (릴스 편 수)"}[acc.concept]
+    q_n = None
+    if acc.concept == "quiz":
+        qk = f"quiz_q_{acc.id}"
+
+        def _on_q(qk=qk):
+            a = A.load(acc.id)
+            a.options["questions"] = int(ss[qk])
+            a.save()
+
+        q_n = c1.number_input("문항 수 (릴스 1편에 들어가는 문제 수)", 3, 10, int(acc.options.get("questions", 5)),
+                              key=qk, on_change=_on_q)
     n = c1.number_input(label, 1, 20, int(acc.options.get("count", 3)), key=nk, on_change=_on_count,
                         help="바꾸면 바로 저장돼서 다음에도 이 값으로 시작해요.")
+    if acc.concept == "quiz":
+        start = int(A.load(acc.id).options.get("round_start", 1))
+        st.caption(f"제 {start}회부터 제 {start + int(n) - 1}회까지 {int(n)}편, 편마다 {int(q_n)}문항 (설정의 회차 시작 번호 기준).")
     topic = c2.text_input("주제·분야 (선택)", key=f"spec_topic_{acc.id}",
                           placeholder={"factual": "예: 한국 vs 세계 커피 소비량", "quiz": "예: 역사·과학 위주",
                                        "timeattack": "예: 도형 방정식만"}[acc.concept])
@@ -219,7 +234,8 @@ def spec_generate(acc) -> None:
     if st.button(f"✨ {what} 만들기", type="primary", use_container_width=True):
         def job(log):
             c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "auto"), sample=sample, log=log)
-            for p in c.auto(count=int(n), topic=topic):
+            extra = {"questions": int(q_n)} if q_n else {}
+            for p in c.auto(count=int(n), topic=topic, **extra):
                 c.render_one(p)
                 if c.has_reel:
                     log(f"{p.id} 영상 만드는 중…")

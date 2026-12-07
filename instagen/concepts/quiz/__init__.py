@@ -82,13 +82,13 @@ def cover(spec: dict, handle: str, logo: str) -> Image.Image:
     D.center_text(d, cx, 860, sub, _f("regular", 42), INK2)
     # 문항 정보표
     qs = spec.get("questions") or []
-    top, rh = 990, 84
+    top, rh = 990, int(min(84, 640 / (len(spec.get("questions") or []) + 1)))
     x0, x1 = M + 30, D.W - M - 30
     d.rectangle((x0, top, x1, top + rh * (len(qs) + 1)), outline=NAVY, width=3)
-    hf, cf = _f("bold", 32), _f("regular", 34)
+    hf, cf = _f("bold", min(32, rh // 2 - 8)), _f("regular", min(34, rh // 2 - 6))
     cols = [x0, x0 + 170, x0 + 520, x1]
     for k, head in enumerate(["문항", "과목", "난이도"]):
-        D.center_text(d, (cols[k] + cols[k + 1]) / 2, top + 22, head, hf, NAVY)
+        D.center_text(d, (cols[k] + cols[k + 1]) / 2, top + (rh - hf.size) / 2 - 4, head, hf, NAVY)
     d.line((x0, top + rh, x1, top + rh), fill=NAVY, width=3)
     for i, q in enumerate(qs):
         y = top + rh * (i + 1)
@@ -96,7 +96,7 @@ def cover(spec: dict, handle: str, logo: str) -> Image.Image:
             d.line((x0, y, x1, y), fill=NAVY, width=1)
         kind = "객관식" if q.get("choices") else "주관식"
         for k, val in enumerate([f"{i + 1}", f"{q.get('field', '')} · {kind}", str(q.get("level", ""))]):
-            D.center_text(d, (cols[k] + cols[k + 1]) / 2, y + 22, val, cf, NAVY)
+            D.center_text(d, (cols[k] + cols[k + 1]) / 2, y + (rh - cf.size) / 2 - 4, val, cf, NAVY)
     for c in cols[1:-1]:
         d.line((c, top, c, top + rh * (len(qs) + 1)), fill=NAVY, width=1)
     y = top + rh * (len(qs) + 1) + 60
@@ -221,9 +221,10 @@ def result(spec: dict, handle: str, logo: str) -> Image.Image:
     # 정답 한눈에
     y = top + rh * len(rows) + 90
     D.center_text(d, cx, y, "정답", _f("black", 46), NAVY)
-    af = _f("bold", 40)
+    gap = min(66, (D.H - 330 - (y + 80)) / max(1, len(qs)))
+    af = _f("bold", int(min(40, gap - 8)))
     for i, q in enumerate(qs):
-        D.center_text(d, cx, y + 80 + i * 66, f"{i + 1}.  {q.get('answer', '')}", af, INK2)
+        D.center_text(d, cx, y + 80 + i * gap, f"{i + 1}.  {q.get('answer', '')}", af, INK2)
     D.center_text(d, cx, D.H - 290, "자세한 해설은 본문에 정리", _f("bold", 36), NAVY)
     _footer(d, handle)
     return img
@@ -242,14 +243,14 @@ class QuizConcept(SpecConcept):
         return [str(q.get("q", "")) for q in spec.get("questions") or []]
 
     def filter_items(self, items: list[dict], recent: list[str]) -> list[dict]:
-        """이미 낸 문제와 같거나 비슷한 문항은 빼고, 4문항 이상 남은 회차만 쓴다."""
+        """이미 낸 문제와 같거나 비슷한 문항은 빼고, (문항 수 - 1)개 이상 남은 회차만 쓴다."""
         out = []
         for d in items:
             qs = (d.get("spec") or {}).get("questions") or []
             texts = self.drop_similar_text([str(q.get("q", "")) for q in qs], recent, threshold=0.8)
             keep = [q for q in qs if str(q.get("q", "")) in texts]
-            if len(keep) >= 4:
-                d["spec"]["questions"] = keep[:5]
+            if len(keep) >= max(2, self._q - 1):
+                d["spec"]["questions"] = keep[:self._q]
                 out.append(d)
                 recent = recent + texts
         return out
@@ -258,20 +259,44 @@ class QuizConcept(SpecConcept):
         p = super().post_from(pid, d)
         spec = p.extra["spec"]
         if "round" not in spec:
-            spec["round"] = int(self.account.options.get("round_start", 1)) + self._made_count()
+            nxt = getattr(self, "_next_round", None) or int(self.account.options.get("round_start", 1))
+            spec["round"], self._next_round = nxt, nxt + 1
         p.headline = f"제 {spec['round']}회 상식 능력 평가"
         p.category = "퀴즈"
         return p
 
-    def _made_count(self) -> int:
-        n = len(self.load())
-        for b in self.account.batches():
-            if b != self.dir:
-                try:
-                    n += len(load_json(b / "posts.json")["posts"])
-                except Exception:  # noqa: BLE001
-                    pass
-        return n
+    _q = 5
+
+    def prompt_vars(self, count: int, topic: str) -> dict:
+        return {"q": self._q}
+
+    def auto(self, count: int | None = None, topic: str = "", questions: int | None = None, **_) -> list[Post]:
+        """게시물(릴스) count개, 각 questions문항. 회차 번호는 설정의 '회차 시작 번호'부터 매기고, 끝나면 다음 번호로 넘긴다."""
+        self._q = int(questions or self.account.options.get("questions", 5))
+        self._next_round = int(self.account.options.get("round_start", 1))
+        before = len(self.load())
+        posts = super().auto(count=count, topic=topic)
+        new = posts[before:]
+        if new and not self.sample:
+            self._advance_round(max(int(p.extra["spec"].get("round", 0)) for p in new) + 1)
+        return posts
+
+    def manual(self, uploads, use_upload_as_background=False, note="", **opts) -> list[Post]:
+        self._q = int(self.account.options.get("questions", 5))
+        self._next_round = int(self.account.options.get("round_start", 1))
+        before = len(self.load())
+        posts = super().manual(uploads, use_upload_as_background, note, **opts)
+        if posts[before:]:
+            self._advance_round(max(int(p.extra["spec"].get("round", 0)) for p in posts[before:]) + 1)
+        return posts
+
+    def _advance_round(self, nxt: int) -> None:
+        from instagen import accounts as A
+
+        acc = A.load(self.account.id)
+        acc.options["round_start"] = nxt
+        acc.save()
+        self.account.options["round_start"] = nxt
 
     def card_paths(self, post: Post) -> list[Path]:
         n = len(post.extra.get("spec", {}).get("questions") or [])

@@ -404,3 +404,28 @@ def test_timeattack_iq_test(A):
     c.make_reel(p)
     dur = imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(p)))[1]
     assert abs(dur - (3 + 3 * (30 + 5) + 5)) < 0.2
+
+
+def test_quiz_rounds_and_question_count(A):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("quiz")
+    acc.options.update(round_start=12)
+    acc.save()
+    c = concept_for(acc)
+    asked = []
+
+    def fake_posts(user, web):
+        asked.append(user)
+        return [{"title": f"t{k}", "caption": "본문", "spec": {"questions": [
+            {"field": "역사", "level": "기초", "q": ["임진왜란 때 거북선을 만든 장수", "광합성이 일어나는 세포 소기관", "수요가 늘면 가격은 어떻게 되나",
+                    "삼권분립을 주장한 프랑스 사상가", "피타고라스 정리의 직각삼각형 빗변", "DNA 이중나선 구조를 밝힌 해"][k * 3 + i], "choices": [], "answer": "a",
+             "explain": "e"} for i in range(3)]}} for k in range(2)]
+
+    c._llm_posts = fake_posts
+    posts = c.auto(count=2, questions=3)
+    assert "정확히 3문항" in asked[0]
+    assert [p.extra["spec"]["round"] for p in posts] == [12, 13]
+    assert all(len(p.extra["spec"]["questions"]) == 3 for p in posts)
+    assert A.load(acc.id).options["round_start"] == 14
+    assert len(c.card_paths(posts[0])) == 2 * 3 + 2
