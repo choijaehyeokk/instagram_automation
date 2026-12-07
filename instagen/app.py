@@ -154,7 +154,7 @@ def spec_settings(acc) -> None:
         from instagen.concepts.timeattack import BG_STYLES
 
         o["bg"] = st.selectbox("배경", list(BG_STYLES), format_func=BG_STYLES.get,
-                               index=list(BG_STYLES).index(o.get("bg", "stage")) if o.get("bg", "stage") in BG_STYLES else 0)
+                               index=list(BG_STYLES).index(o.get("bg", "minimal")) if o.get("bg", "minimal") in BG_STYLES else 0)
         o["levels"] = st.multiselect("난이도 (비우면 전체)", TA_LEVELS, default=[x for x in o.get("levels", []) if x in TA_LEVELS],
                                      format_func=lambda k: f"{tier_label(k)} ({TIERS[k][2]}초)")
     if acc.concept == "quiz":

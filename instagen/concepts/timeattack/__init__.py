@@ -63,12 +63,12 @@ def level_of(spec: dict) -> tuple[str, int, str]:
     return tier_label(lv) if lv in TIERS else lv, int(spec.get("seconds") or sec), col
 
 
-BG_STYLES = {"stage": "무대 조명", "rings": "네온 링", "minimal": "미니멀", "stars": "별 + 격자 (처음 버전)"}
-_style = ["stage"]   # 계정 설정에 따라 바뀜 (set_bg_style)
+BG_STYLES = {"minimal": "미니멀", "stage": "무대 조명", "rings": "네온 링", "stars": "별 + 격자 (처음 버전)"}
+_style = ["minimal"]   # 계정 설정에 따라 바뀜 (set_bg_style)
 
 
 def set_bg_style(style: str) -> None:
-    _style[0] = style if style in BG_STYLES else "stage"
+    _style[0] = style if style in BG_STYLES else "minimal"
 
 
 def _bg() -> Image.Image:
@@ -495,7 +495,7 @@ class TimeAttackConcept(SpecConcept):
         return super().dedupe_keys(post)
 
     def reel_version(self) -> str:
-        return f"{super().reel_version()}-{self.account.options.get('bg', 'stage')}"
+        return f"{super().reel_version()}-{self.account.options.get('bg', 'minimal')}"
 
     def card_paths(self, post: Post) -> list[Path]:
         if self.is_iq(post):
@@ -504,7 +504,7 @@ class TimeAttackConcept(SpecConcept):
         return [self.card_path(post, k) for k in (1, 2, 3)]
 
     def frames(self, post: Post):
-        set_bg_style(self.account.options.get("bg", "stage"))
+        set_bg_style(self.account.options.get("bg", "minimal"))
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
         if self.is_iq(post):
             out = [iq_intro(spec, h, lg)]
@@ -517,7 +517,7 @@ class TimeAttackConcept(SpecConcept):
         return [intro(spec, h, lg), _ring(problem(spec, h, lg), 1.0, sec, col), problem(spec, h, lg, reveal=True)]
 
     def scenes(self, post: Post):
-        set_bg_style(self.account.options.get("bg", "stage"))
+        set_bg_style(self.account.options.get("bg", "minimal"))
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
         if self.is_iq(post):
             sc = [(3.0, iq_intro(spec, h, lg))]

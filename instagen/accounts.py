@@ -93,7 +93,7 @@ def default_options(concept: str) -> dict[str, Any]:
     if concept == "quiz":
         return {"count": 1, "round_start": 1, "language": "한국어"}
     if concept == "timeattack":
-        return {"count": 4, "levels": [], "language": "한국어", "bg": "stage"}
+        return {"count": 4, "levels": [], "language": "한국어", "bg": "minimal"}
     return {"per_type": 3, "pick": 5, "types": [], "vary_layout": True, "slides": 1, "language": "한국어"}
 
 
