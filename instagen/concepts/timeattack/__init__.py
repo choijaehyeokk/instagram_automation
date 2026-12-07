@@ -63,7 +63,7 @@ def level_of(spec: dict) -> tuple[str, int, str]:
     return tier_label(lv) if lv in TIERS else lv, int(spec.get("seconds") or sec), col
 
 
-BG_STYLES = {"minimal": "미니멀", "stage": "무대 조명", "rings": "네온 링", "stars": "별 + 격자 (처음 버전)"}
+BG_STYLES = {"minimal": "미니멀", "mesh": "메시 그라데이션", "focus": "센터 포커스", "dots": "도트 그리드", "stage": "무대 조명", "rings": "네온 링", "stars": "별 + 격자 (처음 버전)"}
 _style = ["minimal"]   # 계정 설정에 따라 바뀜 (set_bg_style)
 
 
@@ -93,8 +93,39 @@ def _grain(img: Image.Image, amount: int = 10) -> None:
     img.alpha_composite(layer)
 
 
-@lru_cache(maxsize=4)
+def _blob(img, box, color, alpha, blur) -> None:
+    layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(layer).ellipse(box, fill=(*D.rgb(color), alpha))
+    img.alpha_composite(layer.filter(ImageFilter.GaussianBlur(blur)))
+
+
+@lru_cache(maxsize=8)
 def _bg_of(style: str) -> Image.Image:
+    if style == "mesh":  # 트렌디한 오로라 메시: 모서리에만 색, 가운데는 비워 글자에 집중
+        img = Image.new("RGBA", (D.W, D.H), "#0A0714")
+        _blob(img, (-420, -380, 620, 560), "#7C3AED", 150, 190)
+        _blob(img, (560, -200, 1500, 700), "#4F46E5", 110, 200)
+        _blob(img, (-300, 1300, 700, 2300), "#C026D3", 90, 210)
+        _blob(img, (600, 1450, 1500, 2300), "#2563EB", 80, 210)
+        _blob(img, (190, 560, 890, 1260), "#0A0714", 200, 160)
+        return img
+    if style == "focus":  # 화면 가운데(문제 자리)만 은은하게 밝고 가장자리는 어둡게
+        img = Image.new("RGBA", (D.W, D.H), "#07050D")
+        _blob(img, (-60, 300, D.W + 60, 1460), "#3B1F70", 170, 180)
+        _blob(img, (240, 560, D.W - 240, 1200), "#6D3FD0", 70, 150)
+        _vignette(img, 170)
+        return img
+    if style == "dots":  # 깔끔한 도트 그리드 + 위쪽 빛
+        img = D.vgradient((D.W, D.H), "#140B28", "#07050D").convert("RGBA")
+        layer = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        for y in range(30, D.H, 54):
+            for x in range(27, D.W, 54):
+                d.ellipse((x - 2, y - 2, x + 2, y + 2), fill=(190, 160, 255, 34))
+        img.alpha_composite(layer)
+        _blob(img, (140, -300, D.W - 140, 500), "#8B5CF6", 90, 170)
+        _vignette(img, 150)
+        return img
     if style == "stars":
         img = Image.new("RGBA", (D.W, D.H), BG)
         glow = Image.new("RGBA", (D.W, D.H), (0, 0, 0, 0))
