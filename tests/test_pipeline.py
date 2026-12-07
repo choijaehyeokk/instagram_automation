@@ -254,3 +254,55 @@ def test_news_category_balance():
     assert len(out) == 10 and cats.count("정치") <= 4
     assert {"경제", "연예", "스포츠", "IT·과학"} <= set(cats)
     assert balance(cands, 3, ["스포츠"])[0]["category"] in ("정치", "스포츠")  # 단일 분야는 그대로
+
+
+@pytest.mark.parametrize("concept,cards,secs", [("factual", 1, 10.0), ("quiz", 12, 3 + 5 * (5 + 3.5) + 4),
+                                                 ("timeattack", 3, None)])
+def test_spec_accounts_sample(A, concept, cards, secs):
+    import imageio_ffmpeg
+
+    from instagen.concepts import concept_for
+
+    acc = A.first_of(concept)
+    assert acc.spec.logo_path.endswith(f"{concept}.png")
+    c = concept_for(acc, sample=True)
+    posts = c.auto()
+    c.render()
+    assert posts
+    for p in posts:
+        paths = c.card_paths(p)
+        assert len(paths) == cards and all(x.exists() for x in paths)
+        assert Image.open(paths[0]).size == (1080, 1920)
+        assert not p.caption.rstrip().endswith("?")
+    p = posts[-1]
+    c.make_reel(p)
+    assert c.reel_fresh(p)
+    dur = imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(p)))[1]
+    if concept == "timeattack":
+        from instagen.concepts.timeattack import level_of
+
+        secs = 2.5 + level_of(p.extra["spec"])[1] + 5.0
+    assert abs(dur - secs) < 0.2
+
+
+def test_spec_samples_are_consistent():
+    import json
+
+    from instagen.concepts.spec_base import SAMPLES
+
+    for q in json.load(open(SAMPLES / "quiz.json"))["posts"][0]["spec"]["questions"]:
+        assert not q["choices"] or q["answer"] in q["choices"]
+    for p in json.load(open(SAMPLES / "factual.json"))["posts"]:
+        assert p["spec"]["source"]
+    levels = [p["spec"]["level"] for p in json.load(open(SAMPLES / "timeattack.json"))["posts"]]
+    assert levels == ["EASY", "NORMAL", "HARD", "EXTREME"]
+
+
+def test_spec_edit_roundtrip(A):
+    from instagen.concepts import concept_for
+
+    c = concept_for(A.first_of("factual"), sample=True)
+    p = c.auto()[0]
+    text = c.spec_json(p).replace("1450.9", "1451")
+    c.set_spec(p, text)
+    assert p.extra["spec"]["items"][0]["value"] == 1451

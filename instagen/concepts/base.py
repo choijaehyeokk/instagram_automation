@@ -168,14 +168,17 @@ class Concept(ABC):
         out.with_suffix(".ver").write_text(VERSION)
         return out
 
-    def reel_fresh(self, post: Post) -> bool:
-        """릴스가 지금 카드·현재 릴스 설정으로 만들어졌는지 (아니면 다시 만든다)."""
+    def reel_version(self) -> str:
         from instagen.core.reels import VERSION
 
+        return VERSION
+
+    def reel_fresh(self, post: Post) -> bool:
+        """릴스가 지금 카드·현재 릴스 설정으로 만들어졌는지 (아니면 다시 만든다)."""
         rp = self.reel_path(post)
         ver = rp.with_suffix(".ver")
         cards = [x for x in self.card_paths(post) if x.exists()]
-        return (rp.exists() and ver.exists() and ver.read_text().strip() == VERSION
+        return (rp.exists() and ver.exists() and ver.read_text().strip() == self.reel_version()
                 and (not cards or rp.stat().st_mtime >= max(x.stat().st_mtime for x in cards)))
 
     def reels_zip(self, ids: list[str] | None = None, log=print) -> Path:

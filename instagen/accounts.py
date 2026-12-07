@@ -21,7 +21,9 @@ from instagen.core.template import MINDSET_DEFAULT, NEWS_DEFAULT, StyleSpec
 
 WORKSPACE = Path(__import__("os").getenv("WORKSPACE_DIR") or ROOT / "workspace")
 
-CONCEPTS = {"news": "한국 기사 매거진", "mindset": "자기계발 / 동기부여"}
+CONCEPTS = {"news": "한국 기사 매거진", "mindset": "자기계발 / 동기부여",
+            "factual": "데이터 시각화 (factual.)", "quiz": "상식 퀴즈 (상식평가원)", "timeattack": "두뇌 타임어택"}
+PROFILE_DIR = ROOT / "assets" / "profiles"   # 기본 로고 (새 계정 만들 때 자동 연결)
 
 
 @dataclass
@@ -77,12 +79,21 @@ class Account:
 
 
 def default_style(concept: str) -> dict[str, Any]:
+    if concept in ("factual", "quiz", "timeattack"):
+        logo = PROFILE_DIR / f"{concept}.png"
+        return StyleSpec(layout="trend", logo_path=str(logo) if logo.exists() else "").to_dict()
     return (NEWS_DEFAULT if concept == "news" else MINDSET_DEFAULT).to_dict()
 
 
 def default_options(concept: str) -> dict[str, Any]:
     if concept == "news":
         return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False, "categories": []}
+    if concept == "factual":
+        return {"count": 3, "language": "한국어"}
+    if concept == "quiz":
+        return {"count": 1, "round_start": 1, "language": "한국어"}
+    if concept == "timeattack":
+        return {"count": 4, "levels": [], "language": "한국어"}
     return {"per_type": 3, "pick": 5, "types": [], "vary_layout": True, "slides": 1, "language": "한국어"}
 
 
@@ -136,6 +147,9 @@ def list_accounts() -> list[Account]:
     root = WORKSPACE / "accounts"
     if not root.exists() or not any(root.glob("*/account.json")):
         ensure_defaults()
+    elif not (root / ".new3").exists():
+        ensure_new()
+        (root / ".new3").write_text("1")
     return [load(p.parent.name) for p in sorted(root.glob("*/account.json"))]
 
 
@@ -146,6 +160,20 @@ def ensure_defaults() -> None:
         return
     create("NowAry 뉴스", "news", settings.brand_news, aid="nowary-news")
     create("BECOMING 동기부여", "mindset", settings.brand_mindset, aid="becoming")
+    ensure_new()
+
+
+NEW_ACCOUNTS = [("factual.", "factual", "@factual.kr", "factual"), ("상식평가원", "quiz", "@sangsik.lab", "sangsik"),
+                ("TIME ATTACK", "timeattack", "@timeattack.iq", "timeattack")]
+
+
+def ensure_new() -> None:
+    """데이터·퀴즈·타임어택 계정이 없으면 한 번 만든다 (계정명은 설정에서 바꾸면 됨)."""
+    root = WORKSPACE / "accounts"
+    have = {json.loads(p.read_text(encoding="utf-8")).get("concept") for p in root.glob("*/account.json")}
+    for name, concept, handle, aid in NEW_ACCOUNTS:
+        if concept not in have and not (root / aid).exists():
+            create(name, concept, handle, aid=aid)
 
 
 def first_of(concept: str) -> Account:

@@ -1,0 +1,135 @@
+"""사진 없이 '내용 설계(spec)'만으로 그리는 컨셉의 공통 부분 (factual 데이터 / 상식평가원 퀴즈 / 타임어택).
+
+게시물 하나 = Post 하나. 그릴 내용은 post.extra["spec"]에 JSON으로 들어간다.
+API 없이 확인할 때는 instagen/samples/<컨셉>.json 예시를 쓴다 (sample=True).
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from instagen.concepts.base import Concept
+from instagen.config import ROOT
+from instagen.core.models import ImageAsset, Post, load_json
+
+SAMPLES = ROOT / "instagen" / "samples"
+
+
+class SpecConcept(Concept):
+    sample_file = ""
+    REEL_VER = "1"
+    web_search = False
+
+    # 컨셉마다: SYSTEM / USER / MANUAL_USER 프롬프트
+    SYSTEM = ""
+    USER = ""
+    MANUAL_USER = ""
+
+    def reel_version(self) -> str:
+        return f"{self.name}-{self.REEL_VER}"
+
+    def prompt_vars(self, count: int, topic: str) -> dict:
+        return {}
+
+    def _recent(self, limit: int = 60) -> list[str]:
+        seen = []
+        for b in self.account.batches()[:15]:
+            try:
+                for p in load_json(b / "posts.json")["posts"]:
+                    seen.append(p.get("headline", ""))
+            except Exception:  # noqa: BLE001
+                continue
+        return [s for s in seen if s][:limit]
+
+    def post_from(self, pid: str, d: dict) -> Post:
+        spec = d.get("spec") or {k: v for k, v in d.items() if k not in ("caption", "hashtags")}
+        p = Post(id=pid, concept=self.name, headline=str(d.get("title") or spec.get("title") or ""),
+                 caption=self.no_question_ending(str(d.get("caption", ""))), subline=str(spec.get("subtitle", "")),
+                 category=str(spec.get("category", "")), hashtags=list(d.get("hashtags") or []),
+                 extra={"spec": spec})
+        src = spec.get("source") or ""
+        if src:
+            p.sources = [{"title": src, "url": spec.get("source_url", ""), "publisher": src}]
+        p.image = ImageAsset(source="placeholder")
+        return p
+
+    def _llm_posts(self, user, web_search: bool) -> list[dict]:
+        from instagen.core.llm import LLM
+
+        data = LLM().json(self.SYSTEM + self.copy_tone_hint_spec(), user, web_search=web_search, max_web_searches=8)
+        return data.get("posts") if isinstance(data, dict) else data
+
+    def copy_tone_hint_spec(self) -> str:
+        tone = self.account.spec.copy_tone.strip()
+        return f"\n\n[이 계정의 글 스타일 예시/톤]\n{tone}" if tone else ""
+
+    def auto(self, count: int | None = None, topic: str = "", **_) -> list[Post]:
+        count = int(count or self.account.options.get("count", 3))
+        if self.sample:
+            items = load_json(SAMPLES / self.sample_file)["posts"]
+        else:
+            self.log(f"{count}개 작성 중…" + (f" (주제: {topic})" if topic else ""))
+            recent = "\n".join(f"- {r}" for r in self._recent()) or "- (없음)"
+            items = self._llm_posts(self.USER.format(n=count, topic=topic or "(자유, 분야를 골고루)", recent=recent,
+                                                     **self.prompt_vars(count, topic)), self.web_search)
+        posts = self.load()
+        for d in items[:count] if not self.sample else items:
+            posts.append(self.post_from(f"{len(posts) + 1:02d}", d))
+        self.save(posts)
+        return posts
+
+    def topic(self, topic: str, note: str = "", **_) -> list[Post]:
+        return self.auto(count=1, topic=f"{topic} {note}".strip())
+
+    def manual(self, uploads: list[Path], use_upload_as_background: bool = False, note: str = "", **_) -> list[Post]:
+        """올린 캡쳐(다른 계정 게시물·자료)를 읽고 같은 내용을 우리 템플릿 spec으로 다시 만든다."""
+        from instagen.core.vision import image_block
+
+        posts = self.load()
+        for up in uploads:
+            self.log(f"이미지 분석 중: {up.name}")
+            items = self._llm_posts([image_block(up), {"type": "text", "text": self.MANUAL_USER.format(
+                note=note or "(없음)", **self.prompt_vars(1, ""))}], self.web_search)
+            for d in items[:1]:
+                p = self.post_from(f"{len(posts) + 1:02d}", d)
+                p.extra["uploads"] = [str(up)]
+                posts.append(p)
+        self.save(posts)
+        return posts
+
+    # ---------- 편집 ----------
+    @staticmethod
+    def spec_json(post: Post) -> str:
+        return json.dumps(post.extra.get("spec", {}), ensure_ascii=False, indent=2)
+
+    @staticmethod
+    def set_spec(post: Post, text: str) -> None:
+        spec = json.loads(text)
+        post.extra["spec"] = spec
+        post.headline = str(spec.get("title", post.headline))
+        post.category = str(spec.get("category", post.category))
+
+    # ---------- 렌더링 ----------
+    def frames(self, post: Post) -> list:
+        """card_paths 순서대로 PIL 이미지들."""
+        raise NotImplementedError
+
+    def render_one(self, post: Post, index: int = 0, total: int = 0) -> Path:
+        paths = self.card_paths(post)
+        paths[0].parent.mkdir(parents=True, exist_ok=True)
+        for img, path in zip(self.frames(post), paths):
+            img.convert("RGB").save(path, optimize=True)
+        (paths[0].parent / f"{post.id}_caption.txt").write_text(post.full_caption(), encoding="utf-8")
+        return paths[0]
+
+    def scenes(self, post: Post) -> list:
+        raise NotImplementedError
+
+    def make_reel(self, post: Post) -> Path:
+        from instagen.core import video
+
+        if not all(x.exists() for x in self.card_paths(post)):
+            self.render_one(post)
+        out = video.write(self.scenes(post), self.reel_path(post))
+        out.with_suffix(".ver").write_text(self.reel_version())
+        return out
