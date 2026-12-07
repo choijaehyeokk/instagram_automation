@@ -258,7 +258,7 @@ def test_news_category_balance():
     assert balance(cands, 3, ["스포츠"])[0]["category"] in ("정치", "스포츠")  # 단일 분야는 그대로
 
 
-@pytest.mark.parametrize("concept,cards,secs", [("factual", 1, None), ("quiz", 12, 3 + 5 * (5 + 3.5) + 4),
+@pytest.mark.parametrize("concept,cards,secs", [("factual", 3, None), ("quiz", 12, 3 + 5 * (5 + 3.5) + 4),
                                                  ("timeattack", 3, None)])
 def test_spec_accounts_sample(A, concept, cards, secs):
     import imageio_ffmpeg
@@ -275,6 +275,8 @@ def test_spec_accounts_sample(A, concept, cards, secs):
         paths = c.card_paths(p)
         assert len(paths) == cards and all(x.exists() for x in paths)
         assert Image.open(paths[0]).size == (1080, 1920)
+        if concept == "factual":
+            assert Image.open(paths[1]).size == (1080, 1350)
         assert not p.caption.rstrip().endswith("?")
     p = posts[-1]
     if concept == "factual":

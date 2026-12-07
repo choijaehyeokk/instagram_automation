@@ -434,8 +434,9 @@ def _versus(img, d, spec, box, shown: int, p: float) -> None:
     vmax = max(vals) or 1
     unit = spec.get("unit", "")
     cols = [(RED, SKY), (MINT, "#7DD3C8")]
-    base = y1 - 260
-    top = y0 + 330
+    small = (y1 - y0) < 1000          # 피드 4:5
+    base = y1 - (190 if small else 260)
+    top = y0 + (210 if small else 330)
     half = (x1 - x0) / 2
     bw = 250
     lf = D.font(FONT, "black", 54)
@@ -457,10 +458,10 @@ def _versus(img, d, spec, box, shown: int, p: float) -> None:
         h = max(80, (base - top) * vals[i] / vmax * _ease(q))
         _vgrad_rounded(img, (cx - bw / 2, base - h, cx + bw / 2, base), cols[i][0], cols[i][1], 40)
         vt = _fmt(_count(vals[i], q), unit, like=it.get("value"))
-        vf = D.font(FONT, "black", 92)
+        vf = D.font(FONT, "black", 76 if small else 92)
         while vf.getlength(vt) > half - 130 and vf.size > 40:
             vf = D.font(FONT, "black", vf.size - 4)
-        D.center_text(d, cx, base - h - vf.size - 30, vt, vf, cols[i][0] if i == 0 else "#0F9F8F")
+        D.center_text(d, cx, base - h - vf.size - (22 if small else 30), vt, vf, cols[i][0] if i == 0 else "#0F9F8F")
     # 가운데 VS
     vs = D.font(FONT, "black", 54)
     mx, my = D.W / 2, (top + base) / 2 + 60
@@ -475,10 +476,10 @@ def _versus(img, d, spec, box, shown: int, p: float) -> None:
         mid = x0 + (x1 - x0) * (0.5 + (share - 0.5) * e)
         D.paste_gradient_rounded(img, (x0, ty, mid, ty + 44), RED, SKY, 22)
         D.paste_gradient_rounded(img, (mid, ty, x1, ty + 44), "#7DD3C8", MINT, 22)
-        sf = D.font(FONT, "black", 30)
-        d.text((x0 + 20, ty - 46), f"{share * 100:.0f}%", font=sf, fill=RED)
+        sf = D.font(FONT, "black", 28)
+        d.text((x0 + 22, ty + 6), f"{share * 100:.0f}%", font=sf, fill="white")
         t2 = f"{(1 - share) * 100:.0f}%"
-        d.text((x1 - 20 - sf.getlength(t2), ty - 46), t2, font=sf, fill="#0F9F8F")
+        d.text((x1 - 22 - sf.getlength(t2), ty + 6), t2, font=sf, fill="white")
         lo = min(vals) or 1
         ratio = max(vals) / lo
         if e > 0.6:
@@ -501,11 +502,12 @@ def _picto(img, d, spec, box, shown: int, p: float) -> None:
     total = int(spec.get("total") or 100)
     total = 10 if total <= 10 else 100
     x0, y0, x1, y1 = box
-    ncol = 5 if total == 10 else 10
-    nrow = total // ncol
     leg_h = 70 * len(items) + 20
-    cw = (x1 - x0) / ncol
-    chh = min(cw * 1.25, (y1 - y0 - leg_h - 20) / nrow)
+    room = y1 - y0 - leg_h - 20
+    grids = [(5, 2), (10, 1)] if total == 10 else [(10, 10), (20, 5)]
+    ncol, nrow = max(grids, key=lambda g: min((x1 - x0) / g[0], room / g[1] / 1.15))
+    chh = min((x1 - x0) / ncol * 1.25, room / nrow)
+    cw = min((x1 - x0) / ncol, chh * 1.05)
     cell = min(cw, chh)
     gx = D.W / 2 - cw * ncol / 2
     counts = [round(_num(it)) for it in items]
@@ -603,18 +605,21 @@ def _progress(img: Image.Image, frac: float) -> Image.Image:
     return img
 
 
-def _paper() -> Image.Image:
+_PAPERS: dict[int, Image.Image] = {}
+
+
+def _paper(height: int = D.H) -> Image.Image:
     """흰색 → 아주 옅은 하늘색 + 바닥 물결 (프로필 무드)."""
-    if "_P" not in globals():
-        img = D.vgradient((D.W, D.H), "#FFFFFF", "#EAF5FF").convert("RGBA")
+    if height not in _PAPERS:
+        img = D.vgradient((D.W, height), "#FFFFFF", "#EAF5FF").convert("RGBA")
         layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
         dd = ImageDraw.Draw(layer)
         for k, (col, a, amp, ph) in enumerate([(SKY, 40, 26, 0.0), (MINT, 46, 22, 1.7)]):
-            pts = [(x, 1872 + k * 18 + amp * math.sin(x / 160 + ph)) for x in range(0, D.W + 20, 20)]
-            dd.polygon(pts + [(D.W, D.H), (0, D.H)], fill=(*D.rgb(col), a))
+            pts = [(x, height - 48 + k * 18 + amp * math.sin(x / 160 + ph)) for x in range(0, D.W + 20, 20)]
+            dd.polygon(pts + [(D.W, height), (0, height)], fill=(*D.rgb(col), a))
         img.alpha_composite(layer)
-        globals()["_P"] = img.convert("RGB")
-    return globals()["_P"].copy()
+        _PAPERS[height] = img.convert("RGB")
+    return _PAPERS[height].copy()
 
 
 def _header(img, d, spec, logo) -> None:
@@ -648,9 +653,14 @@ CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "lin
           "donut": _donut, "versus": _versus, "picto": _picto}
 
 
+FEED_H = 1350   # 인스타 피드 게시물 4:5
+
+
 def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0,
-           hook_only: bool = False) -> Image.Image:
-    img = _paper()
+           hook_only: bool = False, height: int = D.H) -> Image.Image:
+    """height=1920 릴스(9:16), height=1350 피드 게시물(4:5, 자르기 없이 올라가는 크기)."""
+    img = _paper(height)
+    feed = height < D.H
     d = ImageDraw.Draw(img)
     _DEC[0] = spec.get("decimals")
     total = steps_of(spec)
@@ -678,11 +688,11 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), RED, MINT, 40)
         d.polygon([(D.W / 2 - w / 2 + 34, y + 92), (D.W / 2 - w / 2 + 34, y + 128), (D.W / 2 - w / 2 + 62, y + 110)], fill="white")
         d.text((D.W / 2 - w / 2 + 74, y + 84), kind, font=pf, fill="white")
-        _footer(d, spec, handle)
+        _footer(d, spec, handle, height)
         return img
-    hf = _headline_font(lines, 108, D.W - 2 * M)
+    hf = _headline_font(lines, 84 if feed else 108, D.W - 2 * M)
     lh = hf.size * 1.16
-    y = 140
+    y = 128 if feed else 140
     for ln in lines:
         _rich(d, D.W / 2, y, ln, hf)
         y += lh
@@ -691,32 +701,32 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         D.center_text(d, D.W / 2, y + 12, str(spec["subtitle"]), sf, "#30353D")
         y += 12 + 38
     insight = str(spec.get("insight", "")).strip()
-    bottom = 1660 if insight else 1770
-    box = (M, y + 44, D.W - M, bottom)
+    bottom = height - (260 if insight else 150)
+    box = (M, y + (30 if feed else 44), D.W - M, bottom)
     kind = spec.get("type", "table")
     if kind in ("topn", "compare", "trend", "stat"):  # 예전 형식
         kind = "bars"
     CHARTS.get(kind, _table)(img, d, spec, box, shown, p)
     if insight and shown >= total:
-        ib = (M + 40, 1684, D.W - M - 40, 1770)
+        ib = (M + 40, height - 236, D.W - M - 40, height - 150)
         d.rounded_rectangle(ib, radius=24, fill=SOFT)
         f = D.font(FONT, "black", 38)
         while _rich_width(insight, f) > ib[2] - ib[0] - 40 and f.size > 24:
             f = D.font(FONT, "black", f.size - 2)
         _rich(d, D.W / 2, (ib[1] + ib[3]) / 2 - f.size * 0.62, insight, f)
-    _footer(d, spec, handle)
+    _footer(d, spec, handle, height)
     return img
 
 
-def _footer(d, spec, handle) -> None:
+def _footer(d, spec, handle, height: int = D.H) -> None:
     src = str(spec.get("source", "")).strip() or "출처 확인 필요"
     ff = D.font(FONT, "regular", 24)
     lines = D.wrap("출처: " + src, ff, 760)[:2]
     if spec.get("note"):
         lines = D.wrap("※ " + str(spec["note"]), ff, 760)[:1] + lines
-    D.text_block(d, (M, 1800), lines, ff, "#6B7280", spacing=1.3)
+    D.text_block(d, (M, height - 120), lines, ff, "#6B7280", spacing=1.3)
     hf = D.font(FONT, "black", 28)
-    d.text((D.W - M - hf.getlength(handle), 1830), handle, font=hf, fill=NAVY)
+    d.text((D.W - M - hf.getlength(handle), height - 90), handle, font=hf, fill=NAVY)
 
 
 class FactualConcept(SpecConcept):
@@ -724,35 +734,74 @@ class FactualConcept(SpecConcept):
     description = "한국·세계 데이터 릴스 (훅 → 맞혀보기 → 표·차트 공개, 출처 필수)"
     sample_file = "factual.json"
     web_search = True
-    REEL_VER = "3"
+    REEL_VER = "4"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
     def card_paths(self, post: Post) -> list[Path]:
-        return [self.card_path(post)]
+        """[릴스 마지막 화면 9:16, 피드 게시물용 4:5, 릴스 커버(훅 화면) 9:16]"""
+        base = self.card_path(post)
+        return [base, base.with_name(f"{post.id}_feed.png"), base.with_name(f"{post.id}_cover.png")]
 
     def frames(self, post: Post):
-        return [render(post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path)]
+        spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
+        return [render(spec, h, lg), render(spec, h, lg, height=FEED_H), render(spec, h, lg, hook_only=True)]
 
     def scenes(self, post: Post):
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
         return build_scenes(spec, h, lg, Image.open(self.card_path(post)))
 
 
+MIN_SEC = 10.0      # 릴스 한 편 최소 길이
+MAX_STEP_SEC = 1.4
+
+
+def _timing(spec: dict) -> tuple[bool, float, float]:
+    """(맞혀보기 여부, 항목당 공개 시간, 완성 화면 유지 시간). 10초가 안 되면 공개를 천천히, 그래도 모자라면 유지 시간을 늘린다."""
+    guess = bool((spec.get("guess") or {}).get("choices"))
+    n = max(1, steps_of(spec))
+    step = LINE_STEP_SEC if spec.get("type") in ("line", "versus", "donut", "picto") else STEP_SEC
+    fixed = HOOK_SEC + (GUESS_SEC + ANSWER_SEC if guess else 0) + 0.5
+    short = MIN_SEC + 0.5 - (fixed + n * step + HOLD_SEC)
+    if short > 0:
+        step = min(MAX_STEP_SEC, step + short / n)
+    hold = max(HOLD_SEC, MIN_SEC + 0.5 - (fixed + n * step))
+    return guess, step, hold
+
+
+def build_scenes_plan(spec: dict):
+    """그림 없이 장면 길이만 (테스트·미리보기용)."""
+    guess, step, hold = _timing(spec)
+    plan = [(HOOK_SEC, None)]
+    if guess:
+        plan += [(GUESS_SEC, None), (ANSWER_SEC, None)]
+    return plan + [(0.5, None), (step * max(1, steps_of(spec)), None), (hold, None)]
+
+
+def duration(spec: dict) -> float:
+    return sum(sec for sec, _ in build_scenes_plan(spec))
+
+
 def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None = None):
-    """훅 → (맞혀보기 3·2·1 → 정답) → 항목 하나씩 공개(카운트업) → 완성 화면. 맨 위에 진행 막대."""
+    """훅 → (맞혀보기 3·2·1 → 정답) → 항목 하나씩 공개 → 완성 화면. 맨 위에 진행 막대.
+
+    공개 구간은 한 장면으로 이어서 매 프레임(30fps)마다 새로 그린다 → 막대·선·숫자가 끊김 없이 움직인다.
+    """
     h, lg = handle, logo
-    total = steps_of(spec)
+    guess, step, hold = _timing(spec)
+    total = max(1, steps_of(spec))
     sc = [(HOOK_SEC, render(spec, h, lg, hook_only=True))]
-    if (spec.get("guess") or {}).get("choices"):
+    if guess:
         sc.append((GUESS_SEC, lambda t: render_guess(spec, h, lg, t=t)))
         sc.append((ANSWER_SEC, render_guess(spec, h, lg, reveal=True)))
     sc.append((0.5, render(spec, h, lg, shown=0)))
-    sub = 6
-    step = LINE_STEP_SEC if spec.get("type") in ("line", "versus", "donut") else STEP_SEC
-    for k in range(1, total + 1):
-        frames = [render(spec, h, lg, shown=k, p=(j + 1) / sub) for j in range(sub)]
-        sc.append((step, lambda t, fr=frames: fr[min(sub - 1, int(t * sub))]))
-    sc.append((HOLD_SEC, final if final is not None else render(spec, h, lg)))
+
+    def reveal(t: float) -> Image.Image:
+        pos = min(t, 1.0) * total
+        k = min(total, int(pos) + 1)
+        return render(spec, h, lg, shown=k, p=min(1.0, pos - (k - 1)))
+
+    sc.append((step * total, reveal))
+    sc.append((hold, final if final is not None else render(spec, h, lg)))
     # 진행 막대
     dur = sum(sec for sec, _ in sc)
     out, start = [], 0.0
@@ -762,17 +811,3 @@ def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None =
         out.append((sec, f))
         start += sec
     return out
-
-
-def duration(spec: dict) -> float:
-    return sum(sec for sec, _ in build_scenes_plan(spec))
-
-
-def build_scenes_plan(spec: dict):
-    """그림 없이 장면 길이만 (테스트·미리보기용)."""
-    plan = [(HOOK_SEC, None)]
-    if (spec.get("guess") or {}).get("choices"):
-        plan += [(GUESS_SEC, None), (ANSWER_SEC, None)]
-    step = LINE_STEP_SEC if spec.get("type") in ("line", "versus", "donut") else STEP_SEC
-    plan += [(0.5, None)] + [(step, None)] * steps_of(spec) + [(HOLD_SEC, None)]
-    return plan
