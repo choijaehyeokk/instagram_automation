@@ -389,3 +389,18 @@ def test_mindset_always_finds_a_photo(A, fake, monkeypatch, tmp_path):
     p2 = Post(id="02", concept="mindset", headline="그래도 한다", caption="", category="discipline", image_query="x")
     c._attach_cover(p2)
     assert p2.image.path and "image_library" in p2.image.path
+
+
+def test_timeattack_iq_test(A):
+    import imageio_ffmpeg
+
+    from instagen.concepts import concept_for
+
+    c = concept_for(A.first_of("timeattack"), sample=True)
+    p = c.iq_test(130, 3)[0]
+    c.render_one(p)
+    assert c.is_iq(p) and len(c.card_paths(p)) == 2 * 3 + 2
+    assert all(x.exists() for x in c.card_paths(p))
+    c.make_reel(p)
+    dur = imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(p)))[1]
+    assert abs(dur - (3 + 3 * (30 + 5) + 5)) < 0.2

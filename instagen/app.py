@@ -216,6 +216,24 @@ def spec_generate(acc) -> None:
                     c.make_reel(p)
             ss.batch = c.dir.name
         run_job("만드는 중…", job)
+    if acc.concept == "timeattack":
+        st.divider()
+        st.markdown("**🧠 IQ 테스트 만들기**")
+        st.caption("목표 IQ를 고르면 그 수준의 문제 여러 개를 릴스 1편으로 묶습니다. "
+                   "인트로 → (문제 + 타이머 → 정답·풀이) × N → 결과. 자세한 풀이는 본문에. API 1회.")
+        i1, i2 = st.columns(2)
+        iq = i1.selectbox("목표 IQ", [110, 120, 130, 140, 150], index=2, format_func=lambda v: f"IQ {v} 이상",
+                          key=f"iq_{acc.id}")
+        iq_n = i2.number_input("문제 수", 2, 10, 5, key=f"iq_n_{acc.id}")
+        if st.button(f"🧠 IQ {iq}+ 테스트 만들기", use_container_width=True, key=f"iq_go_{acc.id}"):
+            def iq_job(log):
+                c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "iq"), sample=sample, log=log)
+                for p in c.iq_test(int(iq), int(iq_n), topic):
+                    c.render_one(p)
+                    log(f"{p.id} 영상 만드는 중…")
+                    c.make_reel(p)
+                ss.batch = c.dir.name
+            run_job("IQ 테스트 만드는 중…", iq_job)
 
 
 def spec_edit(p: Post, allp: list, idx: int) -> None:

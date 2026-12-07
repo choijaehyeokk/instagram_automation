@@ -30,9 +30,19 @@ PANEL = (70, 470, D.W - 70, 1290)
 RING = (D.W // 2, 1560, 170)
 
 
+IQ_SECONDS = {110: 20, 120: 25, 130: 30, 140: 40, 150: 50}
+IQ_COLOR = "#FACC15"
+
+
+def iq_seconds(iq: int) -> int:
+    return IQ_SECONDS.get(int(iq), 30 if int(iq) < 140 else 45)
+
+
 def level_of(spec: dict) -> tuple[str, int, str]:
     lv = str(spec.get("level", "EASY")).upper()
     sec, col = LEVELS.get(lv, LEVELS["EASY"])
+    if spec.get("iq"):
+        return f"IQ {spec['iq']}+", int(spec.get("seconds") or iq_seconds(spec["iq"])), IQ_COLOR
     return lv, int(spec.get("seconds") or sec), col
 
 
@@ -92,7 +102,7 @@ def _header(img, d, spec, handle, logo) -> None:
         x = 166
     d.text((x, 92), "TIME ATTACK", font=D.font(FONT, "black", 40), fill=WHITE)
     bf = D.font(FONT, "black", 32)
-    t = f"{lv}  ·  {sec}s"
+    t = spec.get("badge") or f"{lv}  ·  {sec}s"
     w = bf.getlength(t) + 52
     d.rounded_rectangle((D.W - 70 - w, 86, D.W - 70, 146), radius=30, outline=col, width=4)
     d.text((D.W - 70 - w + 26, 97), t, font=bf, fill=col)
@@ -247,6 +257,63 @@ def intro(spec: dict, handle: str, logo: str) -> Image.Image:
     return img.convert("RGB")
 
 
+def iq_intro(spec: dict, handle: str, logo: str) -> Image.Image:
+    """IQ 테스트 인트로: IQ 130+ TEST / N문제 / 문제당 N초."""
+    img = _bg().copy()
+    iq, probs = int(spec.get("iq", 130)), spec.get("problems") or []
+    sec = iq_seconds(iq) if not probs else int(probs[0].get("seconds") or iq_seconds(iq))
+    lg = D.logo_circle(logo, 220)
+    if lg:
+        img.alpha_composite(lg, (D.W // 2 - 110, 200))
+    _glow_center(img, 470, "IQ TEST", D.font(FONT, "black", 110), NEON_L, blur=22)
+    _glow_center(img, 610, f"{iq}+", D.font(FONT, "black", 260), IQ_COLOR, blur=30)
+    d = ImageDraw.Draw(img)
+    D.center_text(d, D.W / 2, 930, f"IQ {iq} 이상 수준 문제 {len(probs)}개", D.font(FONT, "black", 64), WHITE)
+    D.center_text(d, D.W / 2, 1030, f"문제당 {sec}초 · 전부 맞히면 IQ {iq}+", D.font(FONT, "bold", 42), DIM)
+    cats = " · ".join(dict.fromkeys(str(p.get("category") or KINDS.get(p.get("kind", ""), "")) for p in probs))
+    cf = D.font(FONT, "bold", 34)
+    w = cf.getlength(cats) + 60
+    d.rounded_rectangle((D.W / 2 - w / 2, 1120, D.W / 2 + w / 2, 1188), radius=34, outline=NEON, width=3)
+    D.center_text(d, D.W / 2, 1134, cats, cf, NEON_L)
+    img = _ring(img, 1.0, sec, NEON)
+    d = ImageDraw.Draw(img)
+    D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
+    return img.convert("RGB")
+
+
+def iq_result(spec: dict, handle: str, logo: str) -> Image.Image:
+    img = _bg().copy()
+    iq, probs = int(spec.get("iq", 130)), spec.get("problems") or []
+    _glow_center(img, 200, "RESULT", D.font(FONT, "black", 120), NEON_L, blur=22)
+    d = ImageDraw.Draw(img)
+    top, rh = 420 + max(0, 5 - len(probs)) * 70, 130
+    for i, p in enumerate(probs):
+        y = top + i * rh
+        d.rounded_rectangle((110, y, D.W - 110, y + rh - 24), radius=26, fill="#1A1030", outline="#5B3F8C", width=3)
+        d.text((150, y + 26), f"Q{i + 1}", font=D.font(FONT, "black", 48), fill=DIM)
+        d.text((290, y + 30), str(p.get("category") or KINDS.get(p.get("kind", ""), "")), font=D.font(FONT, "bold", 38), fill=WHITE)
+        af = D.font(FONT, "black", 56)
+        a = str(p.get("answer", ""))
+        d.text((D.W - 150 - af.getlength(a), y + 20), a, font=af, fill=IQ_COLOR)
+    y = top + len(probs) * rh + 60
+    n = len(probs)
+    for k, (cnt, txt) in enumerate([(n, f"IQ {iq}+"), (max(0, n - 1), f"IQ {iq - 10}+"), (max(0, n - 2), f"IQ {iq - 20}+")]):
+        D.center_text(d, D.W / 2, y + k * 76, f"{cnt}개 정답  →  {txt}", D.font(FONT, "black" if k == 0 else "bold", 48 if k == 0 else 40),
+                      IQ_COLOR if k == 0 else WHITE)
+    D.center_text(d, D.W / 2, D.H - 250, "재미로 보는 기준 · 자세한 풀이는 본문에", D.font(FONT, "bold", 32), DIM)
+    D.center_text(d, D.W / 2, D.H - 130, handle, D.font(FONT, "bold", 30), DIM)
+    return img.convert("RGB")
+
+
+def iq_sub(spec: dict, i: int) -> dict:
+    """IQ 테스트의 i번째 문제를 일반 문제 spec으로 (머리 배지: IQ 130+ · 2/5)."""
+    probs = spec.get("problems") or []
+    p = dict(probs[i])
+    p["iq"] = spec.get("iq", 130)
+    p["badge"] = f"IQ {p['iq']}+  ·  {i + 1}/{len(probs)}"
+    return p
+
+
 def problem(spec: dict, handle: str, logo: str, reveal: bool = False) -> Image.Image:
     img = _bg().copy()
     d = ImageDraw.Draw(img)
@@ -277,7 +344,7 @@ class TimeAttackConcept(SpecConcept):
     name = "timeattack"
     description = "난이도별 타이머 두뇌 문제 릴스 (EASY 10초 ~ EXTREME 60초)"
     sample_file = "timeattack.json"
-    REEL_VER = "1"
+    REEL_VER = "2"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
     def prompt_vars(self, count: int, topic: str) -> dict:
@@ -292,16 +359,72 @@ class TimeAttackConcept(SpecConcept):
         p.subline = f"{sec}초"
         return p
 
+    # ---------- IQ 테스트 (기존 생성과 별도) ----------
+    def iq_test(self, iq: int = 130, n: int = 5, topic: str = "") -> list[Post]:
+        """목표 IQ 수준의 문제 n개를 릴스 1편으로 묶는다. API 1회."""
+        from instagen.concepts.spec_base import SAMPLES
+        from instagen.core.models import load_json
+
+        if self.sample:
+            items = load_json(SAMPLES / "timeattack_iq.json")["posts"]
+        else:
+            self.log(f"IQ {iq}+ 테스트 문제 {n}개 작성 중… (API 1회)")
+            recent = "\n".join(f"- {r}" for r in self._recent()) or "- (없음)"
+            items = self._llm_posts(prompts.IQ_USER.format(iq=iq, n=n, sec=iq_seconds(iq), topic=topic or "(자유)",
+                                                           recent=recent), False)[:1]
+        posts = self.load()
+        for d in items:
+            spec = d.setdefault("spec", {})
+            spec["mode"], spec["iq"] = "iq", int(spec.get("iq") or iq)
+            for pr in spec.get("problems") or []:
+                pr.setdefault("seconds", iq_seconds(spec["iq"]))
+            spec.setdefault("title", f"IQ {spec['iq']}+ 테스트")
+            p = self.post_from(f"{len(posts) + 1:02d}", d)
+            p.category, p.subline = f"IQ {spec['iq']}+", f"{len(spec.get('problems') or [])}문제"
+            posts.append(p)
+        self.save(posts)
+        return posts
+
+    @staticmethod
+    def is_iq(post: Post) -> bool:
+        return post.extra.get("spec", {}).get("mode") == "iq"
+
+    def dedupe_keys(self, post: dict) -> list[str]:
+        spec = post.get("extra", {}).get("spec", {}) if "extra" in post else post.get("spec", {})
+        if spec.get("mode") == "iq":
+            return [" ".join(str(x) for x in (p.get("items") or p.get("lines") or p.get("rows") or [p.get("title", "")]))
+                    for p in spec.get("problems") or []]
+        return super().dedupe_keys(post)
+
     def card_paths(self, post: Post) -> list[Path]:
+        if self.is_iq(post):
+            n = len(post.extra["spec"].get("problems") or [])
+            return [self.card_path(post, k) for k in range(1, 2 * n + 3)]
         return [self.card_path(post, k) for k in (1, 2, 3)]
 
     def frames(self, post: Post):
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
+        if self.is_iq(post):
+            out = [iq_intro(spec, h, lg)]
+            for i in range(len(spec.get("problems") or [])):
+                sub = iq_sub(spec, i)
+                _, sec, col = level_of(sub)
+                out += [_ring(problem(sub, h, lg), 1.0, sec, col), problem(sub, h, lg, reveal=True)]
+            return out + [iq_result(spec, h, lg)]
         lv, sec, col = level_of(spec)
         return [intro(spec, h, lg), _ring(problem(spec, h, lg), 1.0, sec, col), problem(spec, h, lg, reveal=True)]
 
     def scenes(self, post: Post):
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
+        if self.is_iq(post):
+            sc = [(3.0, iq_intro(spec, h, lg))]
+            for i in range(len(spec.get("problems") or [])):
+                sub = iq_sub(spec, i)
+                sc += self._problem_scenes(sub, h, lg)
+            return sc + [(5.0, iq_result(spec, h, lg))]
+        return [(2.5, intro(spec, h, lg))] + self._problem_scenes(spec, h, lg)
+
+    def _problem_scenes(self, spec, h, lg):
         lv, sec, col = level_of(spec)
         base = problem(spec, h, lg)
         cache: dict[int, Image.Image] = {}
@@ -313,4 +436,4 @@ class TimeAttackConcept(SpecConcept):
                 cache[k] = _ring(base, 1 - k / (sec * 10), sec, col).convert("RGB")
             return cache[k]
 
-        return [(2.5, intro(spec, h, lg)), (float(sec), tick), (5.0, problem(spec, h, lg, reveal=True))]
+        return [(float(sec), tick), (5.0, problem(spec, h, lg, reveal=True))]
