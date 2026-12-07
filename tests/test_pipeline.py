@@ -240,3 +240,17 @@ def test_news_photo_relevance_and_no_reuse(A, fake, monkeypatch):
     assert p1.image.title == "Bank of Korea headquarters"   # 키워드가 가장 많이 맞는 사진
     assert p2.image.title == "Bank of Korea night"          # 이미 쓴 사진은 다시 안 씀
     assert p3.image.source == "placeholder" and p3.extra["style_override"]["bg_mode"] == "solid"  # 엉뚱한 고양이 사진 대신 단색
+
+
+def test_news_category_balance():
+    from instagen.concepts.news_magazine.collector import balance
+
+    cands = [{"title": f"정치{i}", "category": "정치"} for i in range(6)] + \
+            [{"title": f"사회{i}", "category": "사회"} for i in range(4)] + \
+            [{"title": "경제", "category": "경제"}, {"title": "연예", "category": "연예"},
+             {"title": "스포츠", "category": "스포츠"}, {"title": "IT", "category": "IT·과학"}]
+    out = balance(cands, 10)
+    cats = [i["category"] for i in out]
+    assert len(out) == 10 and cats.count("정치") <= 4
+    assert {"경제", "연예", "스포츠", "IT·과학"} <= set(cats)
+    assert balance(cands, 3, ["스포츠"])[0]["category"] in ("정치", "스포츠")  # 단일 분야는 그대로

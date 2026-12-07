@@ -120,3 +120,59 @@ def collect(date: str | None = None, per_feed: int = 60,
             by_key[key] = item
             items.append(item)
     return items, failed
+
+
+# '전체'로 뽑을 때 딱딱한 분야가 몰리지 않게: 분야별 최대 개수와, 후보가 있으면 꼭 넣을 분야
+HARD = {"정치": 2, "사회": 2, "국제": 2}
+LIGHT = ["경제", "IT·과학", "생활·문화", "연예", "스포츠"]
+
+
+def balance(issues: list[dict], count: int, categories: list[str] | None = None) -> list[dict]:
+    """이슈도 순 후보 → 분야를 고르게 섞어 count개. 원래 이슈도 순서는 최대한 유지한다."""
+    import math
+
+    cats = normalize(categories)
+    if len(cats) == 1:
+        return issues[:count]
+    if cats:  # 여러 분야를 골랐으면 고르게
+        cap = {c: math.ceil(count / len(cats)) + 1 for c in cats}
+        must = list(cats)
+    else:
+        cap = {c: HARD.get(c, 3) for c in CATEGORIES}
+        must = list(LIGHT)
+    chosen: list[dict] = []
+    for c in must:  # 분야마다 가장 이슈도 높은 것 하나씩 먼저
+        top = next((i for i in issues if i.get("category") == c and i not in chosen), None)
+        if top and len(chosen) < count:
+            chosen.append(top)
+    for i in issues:  # 나머지는 이슈도 순, 분야별 최대 개수 안에서
+        if len(chosen) >= count:
+            break
+        c = i.get("category", "")
+        if i in chosen or sum(1 for x in chosen if x.get("category") == c) >= cap.get(c, 3):
+            continue
+        chosen.append(i)
+    for i in issues:  # 그래도 모자라면 제한 없이 채움
+        if len(chosen) >= count:
+            break
+        if i not in chosen:
+            chosen.append(i)
+    chosen.sort(key=issues.index)
+    for n, i in enumerate(chosen, 1):
+        i["rank"] = n
+    return chosen
+
+
+def spread(items: list[dict], limit: int) -> list[dict]:
+    """보도 많은 순을 유지하면서 분야별로 번갈아 뽑아 limit개 (한 분야가 목록을 다 차지하지 않게)."""
+    by: dict[str, list[dict]] = {}
+    for it in items:
+        by.setdefault(it.get("category") or "종합", []).append(it)
+    out: list[dict] = []
+    while len(out) < limit and any(by.values()):
+        for k in list(by):
+            if by[k]:
+                out.append(by[k].pop(0))
+                if len(out) >= limit:
+                    break
+    return out

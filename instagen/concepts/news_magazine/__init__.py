@@ -61,18 +61,24 @@ class NewsMagazineConcept(Concept):
             lines = "\n".join(
                 f"[{it['id']}] ({it['publisher']}{', ' + it['category'] if it.get('category') else ''}"
                 f"{', 보도 ' + str(it['coverage']) + '곳' if it.get('coverage', 1) > 1 else ''}) "
-                f"{it['title']} | {it['summary'][:120]}" for it in items[:400])
+                f"{it['title']} | {it['summary'][:120]}" for it in collector.spread(items, 400))
             scope_rule = (f"선택 분야: {', '.join(cats)}. 이 분야에 해당하는 이슈만 고르고, category는 이 중 하나로 적는다. "
                           "분야별 개수는 맞추지 말고 이슈도(여러 매체 보도, 파급력) 순으로 고른다."
-                          if cats else "분야: 전체. 분야와 관계없이 오늘 가장 이슈도가 높은 순서로 고른다. "
+                          if cats else "분야: 전체. 정치·사회에 치우치지 않게 경제, IT·과학, 생활·문화, 연예, 스포츠 이슈도 "
+                          "적절히 섞는다 (정치·사회·국제는 각각 최대 2개). 같은 분야 안에서는 이슈도 순. "
                           f"category는 다음 중 하나: {', '.join(collector.CATEGORIES)}.")
             result = LLM().json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
-                date=today_kst(), count=len(items), items=lines, n=count, scope=scope_rule))
+                date=today_kst(), count=len(items), items=lines, n=count + 8, scope=scope_rule))
             by_id = {it["id"]: it for it in items}
             issues = []
-            for iss in result["issues"][:count]:
+            for iss in result["issues"]:
                 iss["items"] = [by_id[i] for i in iss.get("item_ids", []) if i in by_id]
                 issues.append(iss)
+            issues = collector.balance(issues, count, cats)
+            mix = {}
+            for iss in issues:
+                mix[iss.get("category", "")] = mix.get(iss.get("category", ""), 0) + 1
+            self.log("분야 배분: " + ", ".join(f"{k} {v}" for k, v in mix.items()))
             save_json(self.dir / "raw_items.json", items)
         save_json(self.dir / "issues.json", {"date": today_kst(), "issues": issues})
         for iss in issues:
