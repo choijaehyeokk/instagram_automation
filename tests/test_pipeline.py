@@ -277,10 +277,10 @@ def test_spec_accounts_sample(A, concept, cards, secs):
         assert Image.open(paths[0]).size == (1080, 1920)
         assert not p.caption.rstrip().endswith("?")
     p = posts[-1]
-    if concept == "factual":  # 이미지만
-        assert not c.has_reel and acc.handle == "@factual.data"
-        assert c.export([p.id], reels=True).joinpath("01", "1.png").exists()
-        return
+    if concept == "factual":
+        from instagen.concepts.factual import HOLD_SEC, HOOK_SEC, STEP_SEC, steps_of
+
+        secs = HOOK_SEC + 0.5 + steps_of(p.extra["spec"]) * STEP_SEC + HOLD_SEC
     c.make_reel(p)
     assert c.reel_fresh(p)
     dur = imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(p)))[1]
@@ -309,9 +309,9 @@ def test_spec_edit_roundtrip(A):
 
     c = concept_for(A.first_of("factual"), sample=True)
     p = c.auto()[0]
-    text = c.spec_json(p).replace("1450.9", "1451")
+    text = c.spec_json(p).replace("591", "600")
     c.set_spec(p, text)
-    assert p.extra["spec"]["items"][0]["value"] == 1451
+    assert p.extra["spec"]["items"][0]["value"] == 600
 
 
 def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):
