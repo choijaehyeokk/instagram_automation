@@ -184,7 +184,7 @@ def question(spec: dict, i: int, handle: str, logo: str, reveal: bool = False) -
         d.text((M, y + 26), f"정답  {ans}", font=sf, fill=RED)
         ex = str(q.get("explain", ""))
         if ex:
-            eb = (M, y + 90, D.W - M, min(H - 130, y + 90 + 220))
+            eb = (M, y + 90, D.W - 130, min(H - 130, y + 90 + 220))  # 오른쪽 아래 릴스 버튼 자리 비움
             d.rectangle(eb, fill="#E6DECD")
             d.line((eb[0], eb[1], eb[0], eb[3]), fill=RED, width=6)
             d.text((eb[0] + 32, eb[1] + 20), "해설", font=_f("black", 30), fill=RED)
