@@ -16,19 +16,23 @@ from instagen.concepts.spec_base import SpecConcept
 from instagen.core import draw as D
 from instagen.core.models import Post
 
-INK = "#111418"
+INK = "#0D1B2E"
 SUB = "#5A6270"
-RED = "#E5322D"
-NAVY = "#14213D"
+RED = "#1677FF"     # 강조색 (프로필 파랑). 이름은 예전 호환용
+SKY = "#38BDF8"
+MINT = "#2DD4BF"
+SOFT = "#E8F4FF"
+NAVY = "#0D2B55"
 LINE = "#E6E9EF"
-BAR = "#C9D2DE"
+BAR = "#CFE3F7"
 PAPER = "#F6F7F9"
 FONT = "pretendard"
-TYPES = {"table": "순위표 TOP N", "tier": "티어표 S~E", "bars": "막대 비교·추이"}
-TIER_COLORS = {"S": "#F5C518", "A": "#34D399", "B": "#60A5FA", "C": "#A78BFA", "D": "#FB923C", "E": "#EF4444"}
-MEDAL = {1: "#F5C518", 2: "#B8C2CC", 3: "#D69A6B"}
+TYPES = {"table": "순위표 TOP N", "tier": "티어표 S~E", "bars": "가로 막대", "column": "세로 막대",
+         "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명"}
+TIER_COLORS = {"S": "#1677FF", "A": "#1FA2F5", "B": "#22C3E6", "C": "#2DD4BF", "D": "#7DD3C8", "E": "#A9B8CC"}
+MEDAL = {1: "#1677FF", 2: "#38BDF8", 3: "#2DD4BF"}
 M = 60
-HOOK_SEC, STEP_SEC, HOLD_SEC = 1.8, 0.5, 5.0
+HOOK_SEC, STEP_SEC, LINE_STEP_SEC, HOLD_SEC = 1.8, 0.5, 0.8, 5.0
 
 
 # ---------- 글자: *강조* 는 빨강 ----------
@@ -110,7 +114,7 @@ def _table(img, d, spec, box, shown: int, p: float) -> None:
             cur = rank == n - shown + 1
             hl = rank == 1 or i == int(spec.get("highlight", 0) or 0)
             if hl and visible:
-                d.rounded_rectangle((cx0, y + 4, cx1, y + rh - 4), radius=16, fill="#FDECEC")
+                d.rounded_rectangle((cx0, y + 4, cx1, y + rh - 4), radius=16, fill=SOFT)
             d.line((cx0 + 8, y + rh, cx1 - 8, y + rh), fill=LINE, width=2)
             bw = rank_w - 28
             bx, by = cx0 + 14, y + (rh - bw * 0.62) / 2
@@ -211,26 +215,410 @@ def _bars(img, d, spec, box, shown: int, p: float) -> None:
             continue
         q = p if i == shown - 1 else 1.0
         w = max(bh, (bar_x1 - bar_x0) * vals[i] / vmax * (1 - (1 - q) ** 3))
-        d.rounded_rectangle((bar_x0, by, bar_x0 + w, by + bh), radius=bh / 2, fill=RED if i == hl else BAR)
+        if i == hl:
+            D.paste_gradient_rounded(img, (bar_x0, by, bar_x0 + w, by + bh), SKY, MINT, int(bh / 2))
+        else:
+            d.rounded_rectangle((bar_x0, by, bar_x0 + w, by + bh), radius=bh / 2, fill=BAR)
         vt = _fmt(_count(vals[i], q), unit, like=it.get("value"))
         d.text((bar_x0 + w + 18, y + rh / 2 - vf.size * 0.62), vt, font=vf, fill=RED if i == hl else NAVY)
 
 
-def steps_of(spec: dict) -> int:
-    kind = spec.get("type", "table")
-    if kind == "tier":
-        return len([t for t in spec.get("tiers") or [] if t.get("items")])
-    return len(spec.get("items") or [])
+PALETTE = [RED, SKY, MINT, "#7DD3C8", "#93A8F4", "#C7D2E0"]
 
 
-def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0,
-           hook_only: bool = False) -> Image.Image:
-    img = Image.new("RGB", (D.W, D.H), "white")
+def _ease(p: float) -> float:
+    return 1 - (1 - max(0.0, min(1.0, p))) ** 3
+
+
+def _vgrad_rounded(img, box, top, bottom, radius: int) -> None:
+    x0, y0, x1, y1 = [int(v) for v in box]
+    if x1 - x0 < 2 or y1 - y0 < 2:
+        return
+    g = D.vgradient((x1 - x0, y1 - y0), top, bottom)
+    m = Image.new("L", g.size, 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, g.size[0] - 1, g.size[1] - 1), radius=min(radius, (x1 - x0) // 2), fill=255)
+    img.paste(g, (x0, y0), m)
+
+
+def _num(it) -> float:
+    try:
+        return float(it.get("value", 0) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _hl(spec, n: int, default: int = 0) -> int:
+    h = spec.get("highlight")
+    return int(h) if isinstance(h, (int, float)) and 0 <= int(h) < n else default
+
+
+def _column(img, d, spec, box, shown: int, p: float) -> None:
+    """세로 막대: 왼쪽부터 하나씩 솟아오른다."""
+    items = list(spec.get("items") or [])[:10]
+    n = len(items)
+    if not n:
+        return
+    x0, y0, x1, y1 = box
+    vals = [_num(it) for it in items]
+    vmax = max(vals) or 1
+    unit = spec.get("unit", "")
+    hl = _hl(spec, n)
+    lab_h = 110
+    base = y1 - lab_h
+    top = y0 + 90
+    slot = (x1 - x0) / n
+    bw = min(150, slot * 0.62)
+    vf = D.font(FONT, "black", int(min(52, slot * 0.3)))
+    lf = D.font(FONT, "black", int(min(38, slot * 0.24)))
+    d.line((x0, base, x1, base), fill="#9AA3B0", width=3)
+    for i, it in enumerate(items):
+        cx = x0 + slot * i + slot / 2
+        lab = str(it.get("label", ""))
+        ff = lf
+        while ff.getlength(lab) > slot - 8 and ff.size > 18:
+            ff = D.font(FONT, "black", ff.size - 2)
+        D.center_text(d, cx, base + 24, lab, ff, INK if i < shown else "#B8C0CC")
+        if it.get("sub"):
+            sf = D.font(FONT, "bold", 24)
+            D.center_text(d, cx, base + 30 + ff.size, str(it["sub"]), sf, SUB)
+        d.rounded_rectangle((cx - bw / 2, top, cx + bw / 2, base - 2), radius=int(bw / 2.6), fill="#EEF1F5")
+        if i >= shown:
+            continue
+        q = p if i == shown - 1 else 1.0
+        h = max(bw * 0.5, (base - top) * vals[i] / vmax * _ease(q))
+        if i == hl:
+            _vgrad_rounded(img, (cx - bw / 2, base - h, cx + bw / 2, base - 2), SKY, MINT, int(bw / 2.6))
+        else:
+            d.rounded_rectangle((cx - bw / 2, base - h, cx + bw / 2, base - 2), radius=int(bw / 2.6), fill=BAR)
+        vt = _fmt(_count(vals[i], q), unit, like=it.get("value"))
+        ff = vf
+        while ff.getlength(vt) > slot - 6 and ff.size > 20:
+            ff = D.font(FONT, "black", ff.size - 2)
+        D.center_text(d, cx, base - h - ff.size - 18, vt, ff, RED if i == hl else NAVY)
+
+
+def _line(img, d, spec, box, shown: int, p: float) -> None:
+    """꺾은선: 점을 따라 선이 그려지고, 맨 앞 점이 빛난다."""
+    items = list(spec.get("items") or [])[:12]
+    n = len(items)
+    if n < 2:
+        return _column(img, d, spec, box, shown, p)
+    x0, y0, x1, y1 = box
+    vals = [_num(it) for it in items]
+    lo, hi = min(vals), max(vals)
+    span = (hi - lo) or abs(hi) or 1
+    lo, hi = lo - span * 0.45, hi + span * 0.35
+    unit = spec.get("unit", "")
+    hl = _hl(spec, n, n - 1)
+    px0, px1, py0, py1 = x0 + 50, x1 - 50, y0 + 110, y1 - 100
+    for k in range(4):
+        gy = py0 + (py1 - py0) * k / 3
+        d.line((x0, gy, x1, gy), fill=LINE, width=2)
+    pts = [(px0 + (px1 - px0) * i / (n - 1), py1 - (py1 - py0) * (vals[i] - lo) / (hi - lo)) for i in range(n)]
+    lf = D.font(FONT, "black", int(min(34, (px1 - px0) / n * 0.32)))
+    for i, it in enumerate(items):
+        D.center_text(d, pts[i][0], py1 + 40, str(it.get("label", "")), lf, INK if i < shown else "#B8C0CC")
+    if shown <= 0:
+        return
+    # 지금까지 그려진 경로 (마지막 구간은 p만큼)
+    path = pts[:shown]
+    if shown >= 2:
+        a, b = pts[shown - 2], pts[shown - 1]
+        e = _ease(p)
+        path = pts[:shown - 1] + [(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e)]
+    # 선 아래 옅은 면
+    area = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ad = ImageDraw.Draw(area)
+    if len(path) >= 2:
+        ad.polygon(path + [(path[-1][0], py1), (path[0][0], py1)], fill=(*D.rgb(SKY), 46))
+    img.paste(area, (0, 0), area)
+    if len(path) >= 2:
+        for a, b in zip(path, path[1:]):
+            d.line((a, b), fill=D.mix(SKY, MINT, (a[0] - px0) / max(1, px1 - px0)), width=12)
+            d.ellipse((a[0] - 6, a[1] - 6, a[0] + 6, a[1] + 6), fill=D.mix(SKY, MINT, (a[0] - px0) / max(1, px1 - px0)))
+    vf = D.font(FONT, "black", int(min(40, (px1 - px0) / n * 0.34)))
+    for i in range(shown):
+        x, y = pts[i]
+        done = i < shown - 1 or p >= 0.999 or shown == 1
+        if not done:
+            continue
+        big = i == hl
+        r = 18 if big else 12
+        d.ellipse((x - r, y - r, x + r, y + r), fill="white", outline=RED if big else NAVY, width=7 if big else 5)
+        vt = _fmt(vals[i], unit, like=items[i].get("value"))
+        if big:
+            bf = D.font(FONT, "black", 46)
+            w = bf.getlength(vt) + 44
+            bx = min(max(x - w / 2, x0), x1 - w)
+            D.paste_gradient_rounded(img, (bx, y - 104, bx + w, y - 34), RED, MINT, 30)
+            d.text((bx + 22, y - 99), vt, font=bf, fill="white")
+        else:
+            D.center_text(d, x, y - vf.size - 30, vt, vf, NAVY)
+    # 맨 앞에서 움직이는 점
+    hx, hy = path[-1]
+    if not (shown == n and p >= 0.999):
+        d.ellipse((hx - 30, hy - 30, hx + 30, hy + 30), fill=(*D.mix("#FFFFFF", SKY, 0.35),))
+        d.ellipse((hx - 16, hy - 16, hx + 16, hy + 16), fill=RED)
+
+
+def _donut(img, d, spec, box, shown: int, p: float) -> None:
+    """도넛: 조각이 시계 방향으로 하나씩 채워진다."""
+    items = list(spec.get("items") or [])[:6]
+    n = len(items)
+    if not n:
+        return
+    x0, y0, x1, y1 = box
+    vals = [_num(it) for it in items]
+    tot = sum(vals) or 1
+    unit = spec.get("unit", "")
+    hl = _hl(spec, n)
+    leg_h = 80 * math.ceil(n / 2) + 20
+    size = int(min(x1 - x0 - 40, y1 - y0 - leg_h - 30))
+    cx, cy = D.W / 2, y0 + size / 2 + 10
+    s = 2
+    layer = Image.new("RGBA", (size * s, size * s), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    ld.ellipse((0, 0, size * s - 1, size * s - 1), fill=(*D.rgb("#EEF1F5"), 255))
+    start = -90.0
+    for i in range(min(shown, n)):
+        ext = 360 * vals[i] / tot * (_ease(p) if i == shown - 1 else 1.0)
+        col = PALETTE[i % len(PALETTE)]
+        grow = 0 if i != hl else 0
+        ld.pieslice((grow, grow, size * s - 1 - grow, size * s - 1 - grow), start, start + ext, fill=(*D.rgb(col), 255))
+        start += 360 * vals[i] / tot
+    hole = size * s * 0.29
+    c = size * s / 2
+    ld.ellipse((c - hole, c - hole, c + hole, c + hole), fill=(0, 0, 0, 0))
+    # 조각 사이 흰 틈
+    start = -90.0
+    for i in range(min(shown, n)):
+        a = math.radians(start)
+        ld.line((c + hole * math.cos(a), c + hole * math.sin(a), c + c * math.cos(a), c + c * math.sin(a)), fill=(255, 255, 255, 255), width=8)
+        start += 360 * vals[i] / tot
+    layer = layer.resize((size, size), Image.LANCZOS)
+    img.paste(layer, (int(cx - size / 2), int(y0 + 10)), layer)
+    # 가운데 숫자: 공개 중인 조각 (다 열리면 강조 조각)
+    k = hl if shown >= n else max(0, shown - 1)
+    if shown > 0:
+        q = 1.0 if shown >= n or k != shown - 1 else p
+        vt = _fmt(_count(vals[k], q), unit, like=items[k].get("value"))
+        bf = D.font(FONT, "black", int(size * 0.15))
+        D.center_text(d, cx, cy - bf.size * 0.75, vt, bf, PALETTE[k % len(PALETTE)] if k else RED)
+        lf = D.font(FONT, "black", int(size * 0.06))
+        lab = str(items[k].get("label", ""))
+        while lf.getlength(lab) > hole * 1.7 / s * 2 and lf.size > 18:
+            lf = D.font(FONT, "black", lf.size - 2)
+        D.center_text(d, cx, cy + bf.size * 0.42, lab, lf, INK)
+    # 범례 2열
+    ly = y0 + size + 40
+    cw = (x1 - x0) / 2
+    lf = D.font(FONT, "black", 34)
+    for i, it in enumerate(items):
+        r, cc = divmod(i, 2)
+        lx, yy = x0 + cc * cw + 20, ly + r * 80
+        on = i < shown
+        d.rounded_rectangle((lx, yy + 8, lx + 34, yy + 42), radius=10, fill=PALETTE[i % len(PALETTE)] if on else "#E2E6EC")
+        lab = str(it.get("label", ""))
+        vt = _fmt(vals[i], unit, like=it.get("value")) if on else "?"
+        d.text((lx + 52, yy + 4), lab, font=lf, fill=INK if on else "#B8C0CC")
+        d.text((lx + cw - 60 - lf.getlength(vt), yy + 4), vt, font=lf, fill=NAVY if on else "#B8C0CC")
+
+
+def _versus(img, d, spec, box, shown: int, p: float) -> None:
+    """VS 대결: 두 기둥이 차례로 솟고, 다 열리면 'N배' 배지 + 줄다리기 막대."""
+    items = list(spec.get("items") or [])[:2]
+    if len(items) < 2:
+        return _column(img, d, spec, box, shown, p)
+    x0, y0, x1, y1 = box
+    vals = [_num(it) for it in items]
+    vmax = max(vals) or 1
+    unit = spec.get("unit", "")
+    cols = [(RED, SKY), (MINT, "#7DD3C8")]
+    base = y1 - 260
+    top = y0 + 330
+    half = (x1 - x0) / 2
+    bw = 250
+    lf = D.font(FONT, "black", 54)
+    for i, it in enumerate(items):
+        cx = x0 + half * i + half / 2
+        lab = str(it.get("label", ""))
+        ff = lf
+        while ff.getlength(lab) > half - 40 and ff.size > 24:
+            ff = D.font(FONT, "black", ff.size - 2)
+        D.center_text(d, cx, base + 26, lab, ff, INK)
+        if it.get("sub"):
+            D.center_text(d, cx, base + 34 + ff.size, str(it["sub"]), D.font(FONT, "bold", 28), SUB)
+        d.rounded_rectangle((cx - bw / 2, top, cx + bw / 2, base), radius=40, fill="#EEF1F5")
+        if i >= shown:
+            qf = D.font(FONT, "black", 120)
+            D.center_text(d, cx, (top + base) / 2 - 80, "?", qf, "#C3C9D3")
+            continue
+        q = p if i == shown - 1 else 1.0
+        h = max(80, (base - top) * vals[i] / vmax * _ease(q))
+        _vgrad_rounded(img, (cx - bw / 2, base - h, cx + bw / 2, base), cols[i][0], cols[i][1], 40)
+        vt = _fmt(_count(vals[i], q), unit, like=it.get("value"))
+        vf = D.font(FONT, "black", 92)
+        while vf.getlength(vt) > half - 130 and vf.size > 40:
+            vf = D.font(FONT, "black", vf.size - 4)
+        D.center_text(d, cx, base - h - vf.size - 30, vt, vf, cols[i][0] if i == 0 else "#0F9F8F")
+    # 가운데 VS
+    vs = D.font(FONT, "black", 54)
+    mx, my = D.W / 2, (top + base) / 2 + 60
+    d.ellipse((mx - 62, my - 62, mx + 62, my + 62), fill=NAVY)
+    D.center_text(d, mx, my - vs.size * 0.66, "VS", vs, "white")
+    # 줄다리기 막대 + 배수 배지
+    ty = y1 - 70
+    d.rounded_rectangle((x0, ty, x1, ty + 44), radius=22, fill="#EEF1F5")
+    if shown >= 2:
+        e = _ease(p)
+        share = vals[0] / (sum(vals) or 1)
+        mid = x0 + (x1 - x0) * (0.5 + (share - 0.5) * e)
+        D.paste_gradient_rounded(img, (x0, ty, mid, ty + 44), RED, SKY, 22)
+        D.paste_gradient_rounded(img, (mid, ty, x1, ty + 44), "#7DD3C8", MINT, 22)
+        sf = D.font(FONT, "black", 30)
+        d.text((x0 + 20, ty - 46), f"{share * 100:.0f}%", font=sf, fill=RED)
+        t2 = f"{(1 - share) * 100:.0f}%"
+        d.text((x1 - 20 - sf.getlength(t2), ty - 46), t2, font=sf, fill="#0F9F8F")
+        lo = min(vals) or 1
+        ratio = max(vals) / lo
+        if e > 0.6:
+            rt = spec.get("ratio_text") or f"약 {ratio:.1f}배 차이"
+            bf = D.font(FONT, "black", 50)
+            w = bf.getlength(rt) + 70
+            D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y0 + 10, D.W / 2 + w / 2, y0 + 100), RED, MINT, 45)
+            D.center_text(d, D.W / 2, y0 + 22, rt, bf, "white")
+
+
+def _person(d, x, y, s, col) -> None:
+    hr = s * 0.2
+    d.ellipse((x - hr, y, x + hr, y + hr * 2), fill=col)
+    d.rounded_rectangle((x - s * 0.34, y + hr * 2 + s * 0.05, x + s * 0.34, y + s * 0.95), radius=int(s * 0.26), fill=col)
+
+
+def _picto(img, d, spec, box, shown: int, p: float) -> None:
+    """사람 아이콘: '100명 중 N명'이 하나씩 색칠된다."""
+    items = list(spec.get("items") or [])[:4]
+    total = int(spec.get("total") or 100)
+    total = 10 if total <= 10 else 100
+    x0, y0, x1, y1 = box
+    ncol = 5 if total == 10 else 10
+    nrow = total // ncol
+    leg_h = 70 * len(items) + 20
+    cw = (x1 - x0) / ncol
+    chh = min(cw * 1.25, (y1 - y0 - leg_h - 20) / nrow)
+    cell = min(cw, chh)
+    gx = D.W / 2 - cw * ncol / 2
+    counts = [round(_num(it)) for it in items]
+    owner = []
+    for i, c in enumerate(counts):
+        owner += [i] * c
+    lit = 0
+    for i in range(min(shown, len(items))):
+        lit += counts[i] if i < shown - 1 else round(counts[i] * _ease(p))
+    for k in range(total):
+        r, c = divmod(k, ncol)
+        col = PALETTE[owner[k] % len(PALETTE)] if k < lit and k < len(owner) else "#DCE2EA"
+        _person(d, gx + cw * c + cw / 2, y0 + chh * r + (chh - cell * 0.9) / 2, cell * 0.9, col)
+    ly = y0 + chh * nrow + 30
+    lf = D.font(FONT, "black", 40)
+    unit = spec.get("unit", "명")
+    for i, it in enumerate(items):
+        on = i < shown
+        yy = ly + i * 70
+        col = PALETTE[i % len(PALETTE)] if on else "#E2E6EC"
+        d.rounded_rectangle((x0 + 40, yy + 8, x0 + 82, yy + 50), radius=12, fill=col)
+        d.text((x0 + 100, yy + 2), str(it.get("label", "")), font=lf, fill=INK if on else "#B8C0CC")
+        q = p if i == shown - 1 else 1.0
+        vt = f"{total}{unit} 중 " + (_fmt(_count(_num(it), q), unit, like=it.get("value")) if on else "?")
+        d.text((x1 - 40 - lf.getlength(vt), yy + 2), vt, font=lf, fill=col if on and i == 0 else (NAVY if on else "#B8C0CC"))
+
+
+# ---------- 참여 요소: 맞혀보기 + 진행 막대 ----------
+GUESS_SEC, ANSWER_SEC = 3.0, 1.2
+
+
+def render_guess(spec: dict, handle: str, logo: str = "", t: float = 0.0, reveal: bool = False) -> Image.Image:
+    g = spec.get("guess") or {}
+    img = _paper()
     d = ImageDraw.Draw(img)
-    _DEC[0] = spec.get("decimals")
-    total = steps_of(spec)
-    shown = total if shown is None else shown
-    # 머리줄: 로고 + factual. + 분야
+    _header(img, d, spec, logo)
+    pf = D.font(FONT, "black", 40)
+    tag = "정답 공개" if reveal else "먼저 맞혀보기"
+    w = pf.getlength(tag) + 80
+    D.paste_gradient_rounded(img, (D.W / 2 - w / 2, 250, D.W / 2 + w / 2, 326), RED, MINT, 38)
+    D.center_text(d, D.W / 2, 262, tag, pf, "white")
+    qf = D.font(FONT, "black", 76)
+    lines = D.wrap(str(g.get("q", "")), qf, D.W - 2 * M - 40)
+    while len(lines) > 3 and qf.size > 48:
+        qf = D.font(FONT, "black", qf.size - 4)
+        lines = D.wrap(str(g.get("q", "")), qf, D.W - 2 * M - 40)
+    y = 400
+    for ln in lines[:3]:
+        D.center_text(d, D.W / 2, y, ln, qf, INK)
+        y += qf.size * 1.25
+    choices = list(g.get("choices") or [])[:4]
+    ans = int(g.get("answer", 0) or 0)
+    cy = max(y + 70, 760)
+    ch = 150
+    cf = D.font(FONT, "black", 58)
+    for i, c in enumerate(choices):
+        bx = (M + 40, cy + i * (ch + 30), D.W - M - 40, cy + i * (ch + 30) + ch)
+        right = reveal and i == ans
+        if right:
+            D.paste_gradient_rounded(img, bx, RED, MINT, 36)
+        else:
+            d.rounded_rectangle(bx, radius=36, fill="white" if not reveal else "#F1F4F8", outline=LINE, width=3)
+        letter = "ABCD"[i]
+        d.ellipse((bx[0] + 30, bx[1] + 35, bx[0] + 110, bx[1] + 115), fill="white" if right else SOFT)
+        lf = D.font(FONT, "black", 44)
+        D.center_text(d, bx[0] + 70, bx[1] + 46, letter, lf, RED)
+        d.text((bx[0] + 140, bx[1] + ch / 2 - cf.size * 0.62), str(c), font=cf,
+               fill="white" if right else ("#B8C0CC" if reveal else INK))
+        if right:
+            mx, my = bx[2] - 80, bx[1] + ch / 2
+            d.line([(mx - 28, my), (mx - 8, my + 22), (mx + 30, my - 24)], fill="white", width=12, joint="curve")
+    if not reveal:
+        # 3·2·1 카운트다운 링
+        rx, ry, r = D.W / 2, 1640, 90
+        left = 1 - t
+        d.ellipse((rx - r, ry - r, rx + r, ry + r), outline="#E2E8F0", width=16)
+        if left > 0:
+            seg = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            ImageDraw.Draw(seg).arc((rx - r, ry - r, rx + r, ry + r), -90, -90 + 360 * left, fill=(*D.rgb(SKY), 255), width=16)
+            img.paste(seg, (0, 0), seg)
+        num = str(max(1, math.ceil(left * GUESS_SEC - 1e-6)))
+        nf = D.font(FONT, "black", 96)
+        D.center_text(d, rx, ry - nf.size * 0.68, num, nf, NAVY)
+    _footer(d, spec, handle)
+    return img
+
+
+def _progress(img: Image.Image, frac: float) -> Image.Image:
+    img = img.copy()
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, D.W, 10), fill="#E3EBF5")
+    w = int(D.W * max(0.0, min(1.0, frac)))
+    if w > 2:
+        img.paste(D.hgradient((w, 10), SKY, MINT), (0, 0))
+    return img
+
+
+def _paper() -> Image.Image:
+    """흰색 → 아주 옅은 하늘색 + 바닥 물결 (프로필 무드)."""
+    if "_P" not in globals():
+        img = D.vgradient((D.W, D.H), "#FFFFFF", "#EAF5FF").convert("RGBA")
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        dd = ImageDraw.Draw(layer)
+        for k, (col, a, amp, ph) in enumerate([(SKY, 40, 26, 0.0), (MINT, 46, 22, 1.7)]):
+            pts = [(x, 1872 + k * 18 + amp * math.sin(x / 160 + ph)) for x in range(0, D.W + 20, 20)]
+            dd.polygon(pts + [(D.W, D.H), (0, D.H)], fill=(*D.rgb(col), a))
+        img.alpha_composite(layer)
+        globals()["_P"] = img.convert("RGB")
+    return globals()["_P"].copy()
+
+
+def _header(img, d, spec, logo) -> None:
+    """머리줄: 로고 + factual. + 분야."""
     lg = D.logo_circle(logo, 64)
     x = M
     if lg:
@@ -245,6 +633,29 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         w = cf.getlength(cat) + 40
         d.rounded_rectangle((D.W - M - w, 52, D.W - M, 100), radius=24, fill=NAVY)
         d.text((D.W - M - w + 20, 60), cat, font=cf, fill="white")
+
+
+def steps_of(spec: dict) -> int:
+    kind = spec.get("type", "table")
+    if kind == "tier":
+        return len([t for t in spec.get("tiers") or [] if t.get("items")])
+    if kind == "versus":
+        return min(2, len(spec.get("items") or []))
+    return len(spec.get("items") or [])
+
+
+CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "line": _line,
+          "donut": _donut, "versus": _versus, "picto": _picto}
+
+
+def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0,
+           hook_only: bool = False) -> Image.Image:
+    img = _paper()
+    d = ImageDraw.Draw(img)
+    _DEC[0] = spec.get("decimals")
+    total = steps_of(spec)
+    shown = total if shown is None else shown
+    _header(img, d, spec, logo)
     # 헤드라인
     lines = str(spec.get("hook") or spec.get("title", "")).split("\n")
     if hook_only:
@@ -254,16 +665,17 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         for ln in lines:
             _rich(d, D.W / 2, y, ln, hf)
             y += lh
-        d.rounded_rectangle((D.W / 2 - 60, (D.H - lh * len(lines)) / 2 - 190, D.W / 2 + 60, (D.H - lh * len(lines)) / 2 - 176),
-                            radius=7, fill=RED)
+        D.paste_gradient_rounded(img, (D.W / 2 - 60, (D.H - lh * len(lines)) / 2 - 190, D.W / 2 + 60,
+                                       (D.H - lh * len(lines)) / 2 - 176), SKY, MINT, 7)
         if spec.get("subtitle"):
             sf = D.font(FONT, "bold", 44)
             D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
             y += 40 + 44
-        kind = {"tier": "티어 공개", "bars": "비교 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
+        kind = {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
+                "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)
         w = pf.getlength(kind) + 90
-        d.rounded_rectangle((D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), radius=40, fill=RED)
+        D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), RED, MINT, 40)
         d.polygon([(D.W / 2 - w / 2 + 34, y + 92), (D.W / 2 - w / 2 + 34, y + 128), (D.W / 2 - w / 2 + 62, y + 110)], fill="white")
         d.text((D.W / 2 - w / 2 + 74, y + 84), kind, font=pf, fill="white")
         _footer(d, spec, handle)
@@ -284,15 +696,10 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
     kind = spec.get("type", "table")
     if kind in ("topn", "compare", "trend", "stat"):  # 예전 형식
         kind = "bars"
-    if kind == "tier":
-        _tier(img, d, spec, box, shown, p)
-    elif kind == "bars":
-        _bars(img, d, spec, box, shown, p)
-    else:
-        _table(img, d, spec, box, shown, p)
+    CHARTS.get(kind, _table)(img, d, spec, box, shown, p)
     if insight and shown >= total:
         ib = (M + 40, 1684, D.W - M - 40, 1770)
-        d.rounded_rectangle(ib, radius=24, fill="#FDECEC")
+        d.rounded_rectangle(ib, radius=24, fill=SOFT)
         f = D.font(FONT, "black", 38)
         while _rich_width(insight, f) > ib[2] - ib[0] - 40 and f.size > 24:
             f = D.font(FONT, "black", f.size - 2)
@@ -314,10 +721,10 @@ def _footer(d, spec, handle) -> None:
 
 class FactualConcept(SpecConcept):
     name = "factual"
-    description = "한국·세계 데이터 릴스 (훅 → 순위·티어·막대 공개, 출처 필수)"
+    description = "한국·세계 데이터 릴스 (훅 → 맞혀보기 → 표·차트 공개, 출처 필수)"
     sample_file = "factual.json"
     web_search = True
-    REEL_VER = "2"
+    REEL_VER = "3"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
     def card_paths(self, post: Post) -> list[Path]:
@@ -327,13 +734,45 @@ class FactualConcept(SpecConcept):
         return [render(post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path)]
 
     def scenes(self, post: Post):
-        """훅(1.8초) → 항목을 하나씩 공개(항목당 0.5초, 숫자 카운트업) → 완성 화면 5초."""
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
-        total = steps_of(spec)
-        sc = [(HOOK_SEC, render(spec, h, lg, hook_only=True)), (0.5, render(spec, h, lg, shown=0))]
-        sub = 6
-        for k in range(1, total + 1):
-            frames = [render(spec, h, lg, shown=k, p=(j + 1) / sub) for j in range(sub)]
-            sc.append((STEP_SEC, lambda t, fr=frames: fr[min(sub - 1, int(t * sub))]))
-        sc.append((HOLD_SEC, Image.open(self.card_path(post))))
-        return sc
+        return build_scenes(spec, h, lg, Image.open(self.card_path(post)))
+
+
+def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None = None):
+    """훅 → (맞혀보기 3·2·1 → 정답) → 항목 하나씩 공개(카운트업) → 완성 화면. 맨 위에 진행 막대."""
+    h, lg = handle, logo
+    total = steps_of(spec)
+    sc = [(HOOK_SEC, render(spec, h, lg, hook_only=True))]
+    if (spec.get("guess") or {}).get("choices"):
+        sc.append((GUESS_SEC, lambda t: render_guess(spec, h, lg, t=t)))
+        sc.append((ANSWER_SEC, render_guess(spec, h, lg, reveal=True)))
+    sc.append((0.5, render(spec, h, lg, shown=0)))
+    sub = 6
+    step = LINE_STEP_SEC if spec.get("type") in ("line", "versus", "donut") else STEP_SEC
+    for k in range(1, total + 1):
+        frames = [render(spec, h, lg, shown=k, p=(j + 1) / sub) for j in range(sub)]
+        sc.append((step, lambda t, fr=frames: fr[min(sub - 1, int(t * sub))]))
+    sc.append((HOLD_SEC, final if final is not None else render(spec, h, lg)))
+    # 진행 막대
+    dur = sum(sec for sec, _ in sc)
+    out, start = [], 0.0
+    for sec, fr in sc:
+        def f(t, fr=fr, s0=start, sec=sec):
+            return _progress(fr(t) if callable(fr) else fr, (s0 + t * sec) / dur)
+        out.append((sec, f))
+        start += sec
+    return out
+
+
+def duration(spec: dict) -> float:
+    return sum(sec for sec, _ in build_scenes_plan(spec))
+
+
+def build_scenes_plan(spec: dict):
+    """그림 없이 장면 길이만 (테스트·미리보기용)."""
+    plan = [(HOOK_SEC, None)]
+    if (spec.get("guess") or {}).get("choices"):
+        plan += [(GUESS_SEC, None), (ANSWER_SEC, None)]
+    step = LINE_STEP_SEC if spec.get("type") in ("line", "versus", "donut") else STEP_SEC
+    plan += [(0.5, None)] + [(step, None)] * steps_of(spec) + [(HOLD_SEC, None)]
+    return plan

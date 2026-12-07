@@ -278,9 +278,9 @@ def test_spec_accounts_sample(A, concept, cards, secs):
         assert not p.caption.rstrip().endswith("?")
     p = posts[-1]
     if concept == "factual":
-        from instagen.concepts.factual import HOLD_SEC, HOOK_SEC, STEP_SEC, steps_of
+        from instagen.concepts.factual import duration
 
-        secs = HOOK_SEC + 0.5 + steps_of(p.extra["spec"]) * STEP_SEC + HOLD_SEC
+        secs = duration(p.extra["spec"])
     c.make_reel(p)
     assert c.reel_fresh(p)
     dur = imageio_ffmpeg.count_frames_and_secs(str(c.reel_path(p)))[1]
