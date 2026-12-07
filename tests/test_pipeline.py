@@ -433,3 +433,17 @@ def test_quiz_rounds_and_question_count(A):
     assert all(len(p.extra["spec"]["questions"]) == 3 for p in posts)
     assert A.load(acc.id).options["round_start"] == 14
     assert len(c.card_paths(posts[0])) == 2 * 3 + 2
+
+
+def test_factual_curiosity_cover():
+    """궁금증 설정: 표지 헤드라인의 결과 숫자만 네모로, 질문형 헤드라인은 그대로."""
+    from instagen.concepts.factual import mask_words, render
+
+    spec = {"type": "versus", "hook": "같은 월급쟁이,\n*306만 원* 차이", "items": [{"label": "a", "value": 1}, {"label": "b", "value": 2}]}
+    assert mask_words(spec) == {"306만 원"}
+    assert mask_words({"hook": "*50대* 가구,\n자산 *7억* 육박"}) == {"7억"}
+    assert mask_words({"hook": "한 회사 *20년*,\n월급은 *얼마*?"}) == set()
+    assert mask_words({"hook": "*A*와 *B*", "hook_mask": ["A"]}) == {"A"}
+    a = render(spec, "@x", hook_only=True)
+    b = render(spec, "@x", hook_only=True, curiosity=True)
+    assert a.size == b.size == (1080, 1350) and a.tobytes() != b.tobytes()

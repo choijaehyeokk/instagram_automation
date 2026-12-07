@@ -46,9 +46,33 @@ def _rich_width(line: str, f) -> float:
     return sum(f.getlength(t) for t, _ in _segments(line))
 
 
-def _rich(d, cx: float, y: float, line: str, f, color=INK, accent=RED) -> None:
+def mask_words(spec: dict) -> set[str]:
+    """궁금증 설정: 표지 헤드라인에서 네모로 가릴 강조어.
+
+    spec["hook_mask"]에 단어가 있으면 그대로 쓰고, 없으면 숫자가 든 *강조* 중 마지막 것(결과 숫자) 하나.
+    헤드라인이 이미 질문(?로 끝남)이면 가릴 게 없다 → 빈 집합.
+    """
+    if spec.get("hook_mask"):
+        return {str(x) for x in spec["hook_mask"]}
+    hook = str(spec.get("hook") or "").strip()
+    if hook.endswith("?"):
+        return set()
+    hits = [t for ln in hook.split("\n") for t, hl in _segments(ln) if hl and re.search(r"\d", t)]
+    return {hits[-1]} if hits else set()
+
+
+def _rich(d, cx: float, y: float, line: str, f, color=INK, accent=RED, mask: set[str] | None = None, img=None) -> None:
     x = cx - _rich_width(line, f) / 2
     for t, hl in _segments(line):
+        if hl and mask and t in mask and img is not None:
+            # 결과 숫자 자리를 같은 폭의 네모로 가린다 (안에 ?)
+            w = f.getlength(t)
+            top, bot = y + f.size * 0.12, y + f.size * 1.18
+            D.paste_gradient_rounded(img, (x + 4, top, x + w - 4, bot), RED, MINT, int(f.size * 0.18))
+            qf = D.font(FONT, "black", int(f.size * 0.7))
+            d.text((x + w / 2 - qf.getlength("?") / 2, (top + bot) / 2 - qf.size * 0.62), "?", font=qf, fill="white")
+            x += w
+            continue
         d.text((x, y), t, font=f, fill=accent if hl else color)
         x += f.getlength(t)
 
@@ -673,7 +697,7 @@ FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대�
 
 
 def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0,
-           hook_only: bool = False, height: int = D.CANVAS_H) -> Image.Image:
+           hook_only: bool = False, height: int = D.CANVAS_H, curiosity: bool = False) -> Image.Image:
     """height=1920 릴스(9:16), height=1350 피드 게시물(4:5, 자르기 없이 올라가는 크기)."""
     img = _paper(height)
     feed = True
@@ -688,8 +712,9 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         hf = _headline_font(lines, 132, D.W - 2 * M)
         lh = hf.size * 1.18
         y = (height - lh * len(lines)) / 2 - 140
+        mask = mask_words(spec) if curiosity else None
         for ln in lines:
-            _rich(d, D.W / 2, y, ln, hf)
+            _rich(d, D.W / 2, y, ln, hf, mask=mask, img=img)
             y += lh
         D.paste_gradient_rounded(img, (D.W / 2 - 60, (height - lh * len(lines)) / 2 - 210, D.W / 2 + 60,
                                        (height - lh * len(lines)) / 2 - 196), SKY, MINT, 7)
@@ -760,11 +785,19 @@ class FactualConcept(SpecConcept):
 
     def frames(self, post: Post):
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
-        return [render(spec, h, lg), render(spec, h, lg, hook_only=True)]
+        return [render(spec, h, lg), render(spec, h, lg, hook_only=True, curiosity=self.curiosity)]
+
+    @property
+    def curiosity(self) -> bool:
+        """설정의 '궁금증 설정' 체크: 표지 헤드라인의 결과 숫자를 네모로 가림."""
+        return bool(self.account.options.get("curiosity", False))
+
+    def reel_version(self) -> str:
+        return f"{super().reel_version()}-{'q' if self.curiosity else 'n'}"
 
     def scenes(self, post: Post):
         spec, h, lg = post.extra.get("spec", {}), self.account.handle, self.account.spec.logo_path
-        return build_scenes(spec, h, lg, Image.open(self.card_path(post)))
+        return build_scenes(spec, h, lg, Image.open(self.card_path(post)), curiosity=self.curiosity)
 
 
 MIN_SEC = 10.0      # 릴스 한 편 최소 길이
@@ -797,7 +830,7 @@ def duration(spec: dict) -> float:
     return sum(sec for sec, _ in build_scenes_plan(spec))
 
 
-def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None = None):
+def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None = None, curiosity: bool = False):
     """훅 → (맞혀보기 3·2·1 → 정답) → 항목 하나씩 공개 → 완성 화면. 맨 위에 진행 막대.
 
     공개 구간은 한 장면으로 이어서 매 프레임(30fps)마다 새로 그린다 → 막대·선·숫자가 끊김 없이 움직인다.
@@ -805,7 +838,7 @@ def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None =
     h, lg = handle, logo
     guess, step, hold = _timing(spec)
     total = max(1, steps_of(spec))
-    sc = [(HOOK_SEC, render(spec, h, lg, hook_only=True))]
+    sc = [(HOOK_SEC, render(spec, h, lg, hook_only=True, curiosity=curiosity))]
     if guess:
         sc.append((GUESS_SEC, lambda t: render_guess(spec, h, lg, t=t)))
         sc.append((ANSWER_SEC, render_guess(spec, h, lg, reveal=True)))

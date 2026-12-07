@@ -33,6 +33,8 @@ SYSTEM = """당신은 데이터 릴스 계정 'factual.'의 에디터입니다. 
 [문구]
 - hook: 이미지 맨 위 헤드라인 2줄(줄바꿈 \\n), 한 줄 14자 이내. 도발적이고 비교 욕구를 건드리게. 핵심 숫자·단어 1~2곳을 *별표*로 감싼다(파랑 강조).
   예) "*30대*, 얼마 모았으면\\n*잘 모은* 걸까?" / "*대기업* 월급은\\n중소기업의 *2배*" (헤드라인은 물음표 훅 가능)
+- hook_mask: 표지에서 '궁금증 설정'이 켜져 있을 때 네모로 가릴 강조어 목록. 보통 결과 숫자 1개 (예: ["306만 원"]).
+  헤드라인이 질문형이면 빈 배열 [].
 - title: 짧은 제목 (게시물 목록용), subtitle: "2023년 기준 · 단위: 만원", category: "돈 · 한국"처럼 분야 · 범위
 - insight: 표 아래 한 줄 핵심 해석 26자 이내, 핵심 1곳 *별표*. 질문 금지.
 - note: 기준 설명이 필요하면 한 줄 (예: 개인이 아닌 가구 기준), 없으면 빈 문자열
@@ -43,7 +45,7 @@ SYSTEM = """당신은 데이터 릴스 계정 'factual.'의 에디터입니다. 
 [출력] JSON만:
 {"posts": [{"title": "...", "caption": "...", "hashtags": ["..."],
   "spec": {"type": "table|tier|bars|column|line|donut|versus|picto", "category": "...", "hook": "...", "title": "...", "subtitle": "...", "unit": "만원",
-           "columns": [], "items": [], "tiers": [], "highlight": 0, "guess": {}, "insight": "...", "note": "",
+           "columns": [], "items": [], "tiers": [], "highlight": 0, "guess": {}, "hook_mask": [], "insight": "...", "note": "",
            "source": "...", "source_url": "https://..."}}]}
 """
 

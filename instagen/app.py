@@ -157,6 +157,10 @@ def spec_settings(acc) -> None:
                                index=list(BG_STYLES).index(o.get("bg", "minimal")) if o.get("bg", "minimal") in BG_STYLES else 0)
         o["levels"] = st.multiselect("난이도 (비우면 전체)", TA_LEVELS, default=[x for x in o.get("levels", []) if x in TA_LEVELS],
                                      format_func=lambda k: f"{tier_label(k)} ({TIERS[k][2]}초)")
+    if acc.concept == "factual":
+        o["curiosity"] = st.checkbox("궁금증 설정", value=bool(o.get("curiosity", False)),
+                                     help="체크하면 표지 헤드라인의 결과 숫자를 네모(?)로 가려서 궁금하게 만들어요. "
+                                          "헤드라인이 이미 질문이면 그대로 둬요. 체크를 풀면 지금처럼 숫자가 보여요.")
     if acc.concept == "quiz":
         o["round_start"] = st.number_input("회차 시작 번호 (다음에 만들 회차)", 1, 9999, int(o.get("round_start", 1)),
                                            help="여기부터 번호를 매기고, 만들고 나면 다음 번호로 자동으로 넘어가요.")
