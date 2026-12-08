@@ -81,6 +81,35 @@ def test_news_auto_card_news(A, fake):
     assert sorted(x.name for x in (dest / "01").iterdir()) == ["1.png", "2.png", "3.png", "4.png", "caption.txt", "reel.mp4"]
 
 
+def test_news_resume_after_crash(A, fake, monkeypatch):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("news")
+    acc.options["count"] = 3
+    c = concept_for(acc)
+    real = FakeLLM.json
+    n = {"post": 0}
+
+    def flaky(self, system, user, **kw):
+        text = user if isinstance(user, str) else " ".join(b.get("text", "") for b in user)
+        if "이슈도 순으로" not in text:
+            n["post"] += 1
+            if n["post"] == 3:
+                raise KeyboardInterrupt  # 화면 새로고침처럼 중간에 끊김
+        return real(self, system, user, **kw)
+
+    monkeypatch.setattr(FakeLLM, "json", flaky)
+    with pytest.raises(KeyboardInterrupt):
+        c.run()
+    assert len(c.load()) == 2  # 끊기기 전 결과는 저장돼 있음
+    issues, done = c.pending()
+    assert len(issues) == 3 and done == 2
+    monkeypatch.setattr(FakeLLM, "json", real)
+    FakeLLM.calls.clear()
+    c.write(issues)
+    assert len(c.load()) == 3 and len(FakeLLM.calls) == 1  # 남은 1개만 새로 작성
+
+
 def test_topic_and_manual(A, fake, tmp_path):
     from instagen.concepts import concept_for
 

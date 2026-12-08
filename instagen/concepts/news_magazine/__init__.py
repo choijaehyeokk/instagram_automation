@@ -102,33 +102,68 @@ class NewsMagazineConcept(Concept):
         return list(dict.fromkeys(x for x in out if x))
 
     def write(self, issues: list[dict], web_search: bool = True) -> list[Post]:
+        """이슈마다 본문 작성. 한 건 끝날 때마다 바로 저장 → 중간에 끊겨도 쓴 만큼은 남고, '이어서 만들기'로 나머지만 작성."""
         if self.sample:
             posts, _ = load_posts(SAMPLES / "news_posts.json")
             cats = {i.get("category") for i in issues}
             posts = [p for p in posts if p.category in cats] or posts
-        else:
-            from instagen.core.llm import LLM
+            for p in posts:
+                self.attach_photo(p)
+            self.save(posts)
+            return posts
+        from instagen.core.llm import LLM, LLMError
 
-            llm = LLM()
-            posts = []
-            for iss in issues:
-                pid = f"{iss['rank']:02d}"
-                self.log(f"{pid} 작성 중: {iss['title']}")
-                items_txt = "\n".join(
-                    f"- ({it['publisher']}) {it['title']}\n  {it['summary']}\n  {it['url']}" for it in iss.get("items", [])
-                ) or "- (관련 기사 정보 없음: 웹 검색으로 확인)"
+        llm = LLM()
+        done = {p.id: p for p in (self.load() if self.posts_path.exists() else [])}
+        posts: list[Post] = []
+        failed: list[str] = []
+        for iss in issues:
+            pid = f"{iss['rank']:02d}"
+            if pid in done:
+                posts.append(done[pid])
+                continue
+            self.log(f"{pid} 작성 중: {iss['title']}")
+            items_txt = "\n".join(
+                f"- ({it['publisher']}) {it['title']}\n  {it['summary']}\n  {it['url']}" for it in iss.get("items", [])
+            ) or "- (관련 기사 정보 없음: 웹 검색으로 확인)"
+            try:
                 data = llm.json(prompts.WRITE_SYSTEM + self.copy_tone_hint(), prompts.WRITE_USER.format(
                     date=today_kst(), rank=iss["rank"], category=iss.get("category", ""), title=iss["title"],
                     items=items_txt), web_search=web_search)
                 srcs = data.get("sources") or [{"title": it["title"], "url": it["url"], "publisher": it["publisher"]}
                                                for it in iss.get("items", [])]
                 links = [{"url": it["url"], "publisher": it["publisher"]} for it in iss.get("items", [])]
-                posts.append(self._post_from(pid, data, iss.get("category", ""), srcs,
-                                             {"issue_title": iss["title"], "links": links}))
-        for p in posts:
-            self.attach_photo(p)
+                post = self._post_from(pid, data, iss.get("category", ""), srcs,
+                                       {"issue_title": iss["title"], "links": links})
+            except LLMError as e:
+                if "인증" in str(e) or "한도" in str(e) or "연결" in str(e):
+                    raise LLMError(f"{e}\n지금까지 {len(posts)}개는 저장됐어요. '이어서 만들기'로 나머지만 작성할 수 있어요.") from e
+                self.log(f"⚠️ {pid} 작성 실패 (건너뜀): {e}")
+                failed.append(pid)
+                continue
+            except Exception as e:  # noqa: BLE001  응답 모양이 이상해도 나머지는 계속
+                self.log(f"⚠️ {pid} 작성 실패 (건너뜀): {type(e).__name__}: {e}")
+                failed.append(pid)
+                continue
+            try:
+                self.attach_photo(post)
+            except Exception as e:  # noqa: BLE001  사진 실패는 사진 없이 저장
+                self.log(f"⚠️ {pid} 사진 찾기 실패 (나중에 사진만 다시 찾기 가능): {e}")
+            posts.append(post)
+            self.save(posts)   # 한 건마다 저장
         self.save(posts)
+        if failed:
+            self.log(f"⚠️ {len(failed)}개({', '.join(failed)})는 작성하지 못했어요. '이어서 만들기'로 그것만 다시 작성할 수 있어요.")
         return posts
+
+    def pending(self) -> tuple[list[dict], int]:
+        """이 배치에서 아직 안 쓴 이슈 (issues.json 기준). (이슈 목록, 완료 개수)"""
+        f = self.dir / "issues.json"
+        if not f.exists():
+            return [], 0
+        issues = load_json(f).get("issues", [])
+        done = {p.id for p in self.load()} if self.posts_path.exists() else set()
+        return issues, sum(1 for i in issues if f"{i['rank']:02d}" in done)
 
     # ---------- 수동 생성 ----------
     def manual(self, uploads: list[Path], use_upload_as_background: bool = False, note: str = "",

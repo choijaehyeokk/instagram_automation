@@ -37,6 +37,9 @@ class Concept(ABC):
         self.sample = sample
         self.log = log
         self.dir: Path = batch_dir or account.new_batch_dir("auto")
+        from instagen.core.llm import set_cache_dir
+
+        set_cache_dir(self.dir)  # 이 배치에서 받은 API 응답은 배치 폴더에 남김 (중단 후 이어서 만들 때 재과금 없음)
 
     # ---------- 생성 ----------
     @abstractmethod

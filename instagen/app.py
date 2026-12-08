@@ -25,6 +25,7 @@ from instagen.concepts.news_magazine.collector import CATEGORIES as _CATS  # noq
 from instagen.core.images.local import EXTS  # noqa: E402
 from instagen.core.llm import LLMError  # noqa: E402
 from instagen.core.models import ImageAsset, Post, Slide  # noqa: E402
+from instagen.core.storage import today_kst  # noqa: E402
 from instagen.core import fonts  # noqa: E402
 from instagen.core.font_catalog import CATALOG  # noqa: E402
 from instagen.core.template import LAYOUTS, TREATMENTS  # noqa: E402
@@ -89,6 +90,25 @@ def current_batch() -> Path | None:
     return acc.batches_dir / ss.batch
 
 
+def unfinished_news():
+    """오늘 이슈는 골랐는데 본문을 다 못 쓴 뉴스 배치 (가장 최근 1개)."""
+    if acc.concept != "news" or not acc.batches_dir.exists():
+        return None
+    from instagen.core.models import load_json as _lj
+
+    for b in sorted(acc.batches_dir.glob("*_auto"), reverse=True)[:5]:
+        f = b / "issues.json"
+        if not f.exists():
+            continue
+        if _lj(f).get("date") != today_kst():
+            return None
+        issues, done = concept_for(acc, batch_dir=b, log=lambda m: None).pending()
+        if issues and done < len(issues):
+            return b, (issues, done)
+        return None
+    return None
+
+
 def concept(batch: Path | None = None, log=None):
     return concept_for(acc, batch_dir=batch or current_batch(), log=log or (lambda m: None))
 
@@ -113,6 +133,8 @@ def select_buttons(batch: Path, prefix: str) -> None:
 
 def run_job(label: str, fn) -> None:
     """생성 작업 실행 + 진행 로그 표시."""
+    st.caption("⏳ 작업 중에는 다른 버튼·탭을 누르거나 새로고침하지 마세요. 화면을 건드리면 작업이 멈춰요 "
+               "(뉴스 자동생성은 쓴 만큼 저장돼서 '이어서 만들기'로 이어갈 수 있어요).")
     with st.status(label, expanded=True) as status:
         try:
             fn(status.write)
@@ -120,6 +142,14 @@ def run_job(label: str, fn) -> None:
         except (LLMError, RuntimeError, NotImplementedError) as e:
             status.update(label="실패", state="error")
             st.error(str(e))
+            return
+        except Exception as e:  # noqa: BLE001  예상 못 한 오류도 화면에 남긴다 (조용히 처음 화면으로 돌아가지 않게)
+            import traceback
+
+            status.update(label="실패", state="error")
+            st.error(f"예상하지 못한 오류: {type(e).__name__}: {e}")
+            with st.expander("자세한 오류 내용"):
+                st.code(traceback.format_exc())
             return
     st.rerun()
 
@@ -598,12 +628,26 @@ with st.sidebar:
                     st.markdown("**Type별 후보 자동생성**")
                     st.caption("Type마다 후보를 만들고, 우측에서 마음에 드는 것을 골라 저장하세요.")
                     auto_label = "🔥 Type별 후보 자동생성"
+                if acc.concept == "news" and not sample:
+                    unfinished = unfinished_news()
+                    if unfinished:
+                        ub, (uissues, udone) = unfinished
+                        st.warning(f"중간에 멈춘 자동생성이 있어요 (`{ub.name}`, {udone}/{len(uissues)}개 완료). "
+                                   "이어서 만들면 이미 쓴 것과 고른 이슈는 그대로 쓰고, 남은 것만 API로 작성해요.")
+                        if st.button(f"⏯ 이어서 만들기 ({len(uissues) - udone}개 남음)", type="primary",
+                                     use_container_width=True, key="news_resume"):
+                            def resume_job(log, ub=ub, uissues=uissues):
+                                c = concept_for(acc, batch_dir=ub, log=log)
+                                ss.batch = ub.name
+                                c.write(uissues, acc.options.get("web_search", True))
+                                c.render()
+                            run_job("남은 이슈 작성 중…", resume_job)
                 if st.button(auto_label, use_container_width=True):
                     def job(log):
                         c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "auto"), sample=sample, log=log)
+                        ss.batch = c.dir.name   # 쓴 만큼 바로 보이게
                         c.auto()
                         c.render()
-                        ss.batch = c.dir.name
                     run_job("자동생성 중…", job)
 
     # -------------------------------------------------- 저장
