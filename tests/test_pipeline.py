@@ -110,6 +110,34 @@ def test_news_resume_after_crash(A, fake, monkeypatch):
     assert len(c.load()) == 3 and len(FakeLLM.calls) == 1  # 남은 1개만 새로 작성
 
 
+def test_news_cover_always_gets_photo(A, fake, monkeypatch, tmp_path):
+    """키워드와 정확히 맞는 사진이 없어도 넓힌 검색어로 비슷한 사진을 넣는다 (단색 표지 X)."""
+    from instagen.concepts import concept_for
+    from instagen.core.models import ImageAsset
+
+    m = importlib.import_module("instagen.concepts.news_magazine")
+    asked = []
+
+    def search(q, limit=6):
+        asked.append(q)
+        if q == "stock market":  # 분야 기본 검색어에서만 결과가 나옴
+            return [ImageAsset(url="https://img/x.jpg", page_url="https://img/x", title="trading floor", source="openverse")]
+        return []
+
+    monkeypatch.setattr(m.openverse, "search", search)
+    pic = tmp_path / "x.jpg"
+    Image.new("RGB", (1200, 1500), (10, 80, 160)).save(pic)
+    monkeypatch.setattr(m, "download", lambda a, d, n: ImageAsset(path=str(pic), source=a.source, url=a.url))
+    acc = A.first_of("news")
+    c = concept_for(acc)
+    from instagen.core.models import Post
+    post = Post(id="01", concept="news", caption="c", headline="금리 동결", category="경제",
+                image_query="Bank of Korea rate freeze")
+    c._attach_cover(post)
+    assert post.image.path == str(pic) and not post.extra.get("auto_solid")
+    assert "stock market" in asked and "비슷한 사진" in post.extra["image_note"]
+
+
 def test_topic_and_manual(A, fake, tmp_path):
     from instagen.concepts import concept_for
 
@@ -270,7 +298,7 @@ def test_news_photo_relevance_and_no_reuse(A, fake, monkeypatch):
         c._attach_cover(p)
     assert p1.image.title == "Bank of Korea headquarters"   # 키워드가 가장 많이 맞는 사진
     assert p2.image.title == "Bank of Korea night"          # 이미 쓴 사진은 다시 안 씀
-    assert p3.image.source == "placeholder" and p3.extra["style_override"]["bg_mode"] == "solid"  # 엉뚱한 고양이 사진 대신 단색
+    assert p3.image.title == "Random cat" and not p3.extra.get("auto_solid")  # 맞는 게 없어도 단색 대신 남은 사진
 
 
 def test_news_category_balance():

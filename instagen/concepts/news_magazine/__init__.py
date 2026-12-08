@@ -9,6 +9,7 @@ from instagen.concepts.base import Concept
 from instagen.concepts.news_magazine import collector, prompts
 from instagen.config import ROOT
 from instagen.core.images import download, ogimage, openverse, stock, wikimedia
+from instagen.core.images.local import pick_from_pool
 from instagen.core.images.local import find_numbered
 from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
 from instagen.core.storage import today_kst
@@ -16,6 +17,24 @@ from instagen.core.storage import today_kst
 SAMPLES = ROOT / "instagen" / "samples"
 
 # 사진을 끝내 못 찾았을 때 분야별 기본 검색어 (영어)
+CATEGORY_QUERIES = {
+    "경제": ["stock market", "money finance", "business district", "korean won currency"],
+    "정치": ["national assembly korea", "parliament", "government building", "voting election"],
+    "사회": ["city street people", "seoul street", "crowd commuters", "public office"],
+    "국제": ["world map globe", "united nations", "international flags", "diplomacy meeting"],
+    "IT": ["technology computer", "semiconductor chip", "smartphone", "data center"],
+    "과학": ["science laboratory", "research scientist", "space telescope", "technology"],
+    "문화": ["concert stage", "museum exhibition", "movie theater", "art gallery"],
+    "연예": ["concert stage lights", "k-pop concert", "red carpet", "movie theater"],
+    "스포츠": ["stadium", "football match", "baseball stadium", "sports athlete"],
+    "생활": ["family home", "supermarket", "daily life street", "apartment"],
+    "건강": ["hospital", "doctor medical", "healthy food", "medicine"],
+    "날씨": ["weather sky clouds", "rain umbrella", "snow city", "sunny sky"],
+    "교육": ["classroom", "students studying", "university campus", "school"],
+    "부동산": ["apartment buildings", "real estate", "city skyline", "housing"],
+}
+FALLBACK_QUERIES = ["seoul city skyline", "newspaper", "korea city", "city night"]
+POOL = ROOT / "assets" / "news"  # 여기에 넣어 둔 사진은 최후 예비용 (분야 폴더도 가능: assets/news/경제/)
 
 
 def clear_auto_solid(post: Post) -> None:
@@ -220,7 +239,7 @@ class NewsMagazineConcept(Concept):
         ① photos/NN.jpg (직접 넣은 사진) ② 정책브리핑 등 공공누리 보도자료 대표사진
         ③ 기사 속 인물·기관·장소의 위키백과 대표사진 (Commons 자유 라이선스)
         ④ Wikimedia · Openverse · Pexels · Unsplash 검색 결과 중 기사 키워드와 맞는 사진 (점수순)
-        ⑤ (옵션) 언론사 기사 대표사진 ⑥ 못 찾으면 엉뚱한 사진 대신 단색 표지 + 안내"""
+        ⑤ (옵션) 언론사 기사 대표사진 ⑥ 검색어를 넓혀 비슷한 사진 ⑦ 예비 사진 폴더 ⑧ 접속 불가일 때만 단색"""
         self._attach_cover(post)
         if self.sample:
             return
@@ -231,7 +250,9 @@ class NewsMagazineConcept(Concept):
             if manual:
                 sl.image = manual
                 continue
-            best = self._best([sl.image_query], self._keywords(post, extra=sl.image_query), quick=True)
+            kw = self._keywords(post, extra=sl.image_query)
+            best = (self._best([sl.image_query], kw, quick=True)
+                    or self._best([sl.image_query, *sl.image_query.split()[:2]], kw, need_match=False))
             if best:
                 sl.image = self._take(best, f"{post.id}_{n}") or sl.image
 
@@ -286,11 +307,12 @@ class NewsMagazineConcept(Concept):
         hay = f"{asset.title} {asset.page_url}".lower().replace("_", " ")
         return sum(1 for k in keywords if k in hay)
 
-    def _best(self, queries: list[str], keywords: list[str], quick: bool = False) -> ImageAsset | None:
+    def _best(self, queries: list[str], keywords: list[str], quick: bool = False,
+              need_match: bool = True) -> ImageAsset | None:
         """여러 소스에서 후보를 모아, 안 쓴 사진 중 기사 키워드와 가장 많이 겹치는 것을 고른다 (1개 이상 겹쳐야 함)."""
         sources = [("Wikimedia", wikimedia.search), ("Openverse", openverse.search)]
         if not quick:
-            sources += [("Pexels", stock.pexels), ("Unsplash", stock.unsplash)]
+            sources += [("Pexels", stock.pexels), ("Pixabay", stock.pixabay), ("Unsplash", stock.unsplash)]
         used, seen = self._used(), set()
         best, best_score = None, 0
         for rank, q in enumerate(queries):
@@ -307,9 +329,9 @@ class NewsMagazineConcept(Concept):
                     seen.add(k)
                     # 구체적인 검색어(앞쪽)에서 나온 사진에 약간 가산점
                     score = self._score(a, keywords) * 10 + (len(queries) - rank)
-                    if self._score(a, keywords) and score > best_score:
+                    if (self._score(a, keywords) or not need_match) and score > best_score:
                         best, best_score = a, score
-            if best_score >= 20:  # 키워드 2개 이상 맞으면 충분
+            if best_score >= 20 or (not need_match and best):  # 키워드 2개 이상 맞으면 충분
                 break
         return best
 
@@ -349,14 +371,52 @@ class NewsMagazineConcept(Concept):
                 asset = ogimage.fetch(ln.get("url", ""), ln.get("publisher", ""))
                 if asset and self._key(asset) not in used and self._set_cover(post, asset, "기사 대표사진"):
                     return
-        # ⑥ 기사와 맞는 사진이 없으면 엉뚱한 사진 대신 단색 표지
+        # ⑥ 검색어를 넓혀 가며 비슷한 사진 (키워드 하나씩 → 분야 기본 검색어 → 일반 뉴스 사진)
+        for how, qs, need in self._wider(post):
+            best = self._best(qs, self._keywords(post), need_match=need)
+            if best and self._set_cover(post, best, how):
+                post.extra["image_note"] = "정확히 맞는 사진이 없어 비슷한 사진을 넣었어요. 바꾸려면 편집에서 사진을 올려 주세요."
+                return
+        # ⑦ 예비 사진 폴더 (assets/news/)
+        local = pick_from_pool(POOL / self._cat(post), post.id + post.headline) or pick_from_pool(POOL, post.id + post.headline)
+        if local:
+            post.image = local
+            clear_auto_solid(post)
+            post.extra["image_note"] = "맞는 사진을 못 찾아 예비 사진을 넣었어요. 바꾸려면 편집에서 사진을 올려 주세요."
+            return
+        # ⑧ 사진 사이트에 아예 접속이 안 될 때만 단색 표지
         post.image = ImageAsset(source="placeholder", query=post.image_query)
         over = dict(post.extra.get("style_override") or {})
         over["bg_mode"] = "solid"
         post.extra["style_override"] = over
         post.extra["auto_solid"] = True
-        post.extra["image_note"] = "기사와 맞는 무료 사진을 못 찾아 단색 표지로 만들었어요. 편집에서 사진을 올려 주세요."
-        self.log(f"{post.id}: 기사와 맞는 사진을 찾지 못해 단색 표지로 만들었습니다. 편집 화면에서 사진을 올릴 수 있어요.")
+        post.extra["image_note"] = "사진 사이트에 연결되지 않아 단색 표지로 만들었어요. 인터넷·API 키를 확인하거나 편집에서 사진을 올려 주세요."
+        self.log(f"{post.id}: 사진 사이트 검색 결과가 전혀 없어 단색 표지로 만들었습니다 (인터넷·API 키 확인).")
+
+    @staticmethod
+    def _cat(post: Post) -> str:
+        cat = (post.category or "").strip()
+        for k in CATEGORY_QUERIES:
+            if k in cat:
+                return k
+        return cat
+
+    def _wider(self, post: Post):
+        """점점 넓은 검색어 묶음: (설명, 검색어들, 키워드 일치 필요 여부)."""
+        queries = [q.strip() for q in post.image_query.split("|") if q.strip()]
+        short = []
+        for q in queries:  # 'Bank of Korea interest rate decision' → 'interest rate', 'Bank Korea' …
+            words = [w for w in q.split() if len(w) > 2]
+            for i in range(0, len(words) - 1):
+                short.append(" ".join(words[i:i + 2]))
+            short += words
+        short = list(dict.fromkeys(short))[:8]
+        cat = CATEGORY_QUERIES.get(self._cat(post), [])
+        yield "비슷한 키워드 사진", short, True
+        yield "비슷한 키워드 사진", short[:4], False
+        if cat:
+            yield f"'{self._cat(post)}' 분야 사진", cat, False
+        yield "일반 뉴스 사진", FALLBACK_QUERIES, False
 
     def _set_cover(self, post: Post, asset: ImageAsset, how: str) -> bool:
         got = self._take(asset, post.id)
