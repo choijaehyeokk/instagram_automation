@@ -218,7 +218,7 @@ def _background(image, s: StyleSpec, seed: int, overlay: float, cover: bool) -> 
             return bottom_gradient(base, start=0.45, max_alpha=110)
         img = placeholder(seed=seed)
     else:
-        base = open_cover(image.path, focus_y=0.38)
+        base = open_cover(image.path, focus_y=0.38, smart=s.treatment == 'color')
         if s.treatment == "noir":
             target = s.brightness or (45 if s.layout == "center" else 58)
             img = noir(base, target_mean=target)
@@ -392,7 +392,7 @@ def _news_photo(image, s: StyleSpec, seed: int, extra_dark: float = 0.0) -> Imag
     """사진을 캔버스 전체에 깔고, photo_ratio 아래는 검정으로 자연스럽게 이어지게."""
     w, h = CANVAS
     if s.bg_mode != "solid" and image.path and Path(image.path).exists():
-        base = open_cover(image.path, focus_y=0.3)
+        base = open_cover(image.path, focus_y=0.3, smart=s.treatment == 'color')
         if s.treatment == "grayscale":
             base = Image.merge("RGB", [base.convert("L")] * 3)
         elif s.treatment == "noir":
@@ -588,7 +588,7 @@ def _draw_rich_lines(d, lines, f, x: int, y: int, color, accent, line_gap: float
 def _trend_photo(image, s: StyleSpec, seed: int, start: float, end: float, extra_dark: float = 0.0) -> Image.Image:
     w, h = CANVAS
     if s.bg_mode != "solid" and image.path and Path(image.path).exists():
-        base = open_cover(image.path, focus_y=0.32)
+        base = open_cover(image.path, focus_y=0.32, smart=s.treatment == 'color')
         if s.treatment == "grayscale":
             base = Image.merge("RGB", [base.convert("L")] * 3)
         elif s.treatment == "noir":

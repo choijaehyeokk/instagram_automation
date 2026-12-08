@@ -8,7 +8,7 @@ from pathlib import Path
 from instagen.concepts.base import Concept
 from instagen.concepts.news_magazine import collector, prompts
 from instagen.config import ROOT
-from instagen.core.images import download, ogimage, openverse, stock, wikimedia
+from instagen.core.images import download, interest, ogimage, openverse, stock, wikimedia
 from instagen.core.images.local import pick_from_pool
 from instagen.core.images.local import find_numbered
 from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
@@ -308,13 +308,19 @@ class NewsMagazineConcept(Concept):
         return sum(1 for k in keywords if k in hay)
 
     def _best(self, queries: list[str], keywords: list[str], quick: bool = False,
-              need_match: bool = True) -> ImageAsset | None:
-        """여러 소스에서 후보를 모아, 안 쓴 사진 중 기사 키워드와 가장 많이 겹치는 것을 고른다 (1개 이상 겹쳐야 함)."""
+              need_match: bool = True, extra: list[ImageAsset] | None = None) -> ImageAsset | None:
+        """여러 소스에서 후보를 모아, 안 쓴 사진 중 기사 키워드와 많이 겹치고 눈길을 끄는 사진을 고른다.
+        1차: 키워드 점수(구체적인 검색어일수록 가산) → 2차: 상위 후보 5장의 색감·대비·피사체 디테일로 다시 순위."""
         sources = [("Wikimedia", wikimedia.search), ("Openverse", openverse.search)]
         if not quick:
             sources += [("Pexels", stock.pexels), ("Pixabay", stock.pixabay), ("Unsplash", stock.unsplash)]
         used, seen = self._used(), set()
-        best, best_score = None, 0
+        cands: list[tuple[int, ImageAsset]] = []
+        for a in extra or []:
+            k = self._key(a)
+            if k not in used and k not in seen:
+                seen.add(k)
+                cands.append((self._score(a, keywords) * 10 + 5, a))
         for rank, q in enumerate(queries):
             for name, fn in sources:
                 try:
@@ -327,13 +333,21 @@ class NewsMagazineConcept(Concept):
                     if k in used or k in seen:
                         continue
                     seen.add(k)
-                    # 구체적인 검색어(앞쪽)에서 나온 사진에 약간 가산점
-                    score = self._score(a, keywords) * 10 + (len(queries) - rank)
-                    if (self._score(a, keywords) or not need_match) and score > best_score:
-                        best, best_score = a, score
-            if best_score >= 20 or (not need_match and best):  # 키워드 2개 이상 맞으면 충분
+                    if not (self._score(a, keywords) or not need_match):
+                        continue
+                    # 앞쪽 검색어(훅 장면·구체적 장면)에서 나온 사진에 가산점
+                    cands.append((self._score(a, keywords) * 10 + (len(queries) - rank) * 2, a))
+            top = max((c[0] for c in cands), default=0)
+            if top >= 20 and len(cands) >= 3 or (not need_match and cands):  # 충분히 맞는 후보가 모이면 그만
                 break
-        return best
+        if not cands:
+            return None
+        cands.sort(key=lambda c: -c[0])
+        short = cands[:5] if not quick else cands[:3]
+        best_score = short[0][0]
+        # 키워드가 가장 잘 맞는 사진보다 10점(키워드 1개) 넘게 뒤처지는 사진은 눈길을 끌어도 제외
+        pool = [(s, a) for s, a in short if s >= best_score - 10]
+        return max(pool, key=lambda c: c[0] + interest(c[1]) * 15)[1]
 
     def _attach_cover(self, post: Post) -> None:
         manual = find_numbered(self.dir / "photos", post.id)
@@ -351,18 +365,19 @@ class NewsMagazineConcept(Concept):
                 asset = ogimage.fetch(ln["url"], ln.get("publisher", ""))
                 if asset and self._key(asset) not in used and self._set_cover(post, asset, "보도자료 사진"):
                     return
-        # ③ 기사 속 인물·기관·장소의 위키백과 대표사진
+        # ③④ 기사 속 인물·기관·장소의 위키백과 대표사진 + 검색 결과(훅 장면 우선) 중
+        #     기사 키워드와 맞고 가장 눈길을 끄는 사진
+        ents = []
         for ent in (post.extra or {}).get("image_entities") or []:
             try:
                 asset = wikimedia.entity_image(ent)
             except Exception as e:  # noqa: BLE001
                 self.log(f"위키백과 사진 검색 실패({ent}): {e}")
                 continue
-            if asset and self._key(asset) not in used and self._set_cover(post, asset, f"'{ent}' 대표사진"):
-                return
-        # ④ 검색 결과 중 기사 키워드와 맞는 사진
+            if asset:
+                ents.append(asset)
         queries = [q.strip() for q in post.image_query.split("|") if q.strip()]
-        best = self._best(queries, self._keywords(post))
+        best = self._best(queries, self._keywords(post), extra=ents)
         if best and self._set_cover(post, best, "검색 사진"):
             return
         # ⑤ 언론사 대표사진 (계정 옵션으로 켠 경우만)

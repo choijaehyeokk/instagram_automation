@@ -9,13 +9,40 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 CANVAS = (1080, 1350)  # 인스타그램 세로 4:5
 
 
-def open_cover(path: str | Path | None, size: tuple[int, int] = CANVAS, focus_y: float = 0.4) -> Image.Image:
-    """이미지를 캔버스 크기로 꽉 채워 자른다(cover). 경로가 없으면 플레이스홀더."""
+def focal_point(img: Image.Image) -> tuple[float, float]:
+    """사진에서 디테일(윤곽선)이 몰린 곳 = 시선이 가는 피사체 위치 (0~1, 0~1)."""
+    small = ImageOps.grayscale(img).resize((48, 48))
+    edges = small.filter(ImageFilter.FIND_EDGES).load()
+    tot = sx = sy = 0.0
+    for y in range(1, 47):
+        for x in range(1, 47):
+            v = edges[x, y] ** 2
+            tot += v; sx += v * x; sy += v * y
+    if not tot:
+        return 0.5, 0.4
+    return min(max(sx / tot / 47, 0.2), 0.8), min(max(sy / tot / 47, 0.2), 0.75)
+
+
+def open_cover(path: str | Path | None, size: tuple[int, int] = CANVAS, focus_y: float = 0.4,
+               smart: bool = False) -> Image.Image:
+    """이미지를 캔버스 크기로 꽉 채워 자른다(cover). 경로가 없으면 플레이스홀더.
+    smart: 피사체 쪽으로 12% 당겨 자르고 대비·채도를 살짝 올린다 (밋밋한 사진을 '어? 뭐지' 느낌으로)."""
     if not path or not Path(path).exists():
         return placeholder(size)
     img = Image.open(path)
     img = ImageOps.exif_transpose(img).convert("RGB")
-    return ImageOps.fit(img, size, method=Image.Resampling.LANCZOS, centering=(0.5, focus_y))
+    if not smart:
+        return ImageOps.fit(img, size, method=Image.Resampling.LANCZOS, centering=(0.5, focus_y))
+    fx, fy = focal_point(img)
+    fy = (fy + focus_y) / 2  # 피사체와 글자 자리(템플릿 기본값) 사이에서 균형
+    zoom = 1.12
+    tw, th = int(size[0] * zoom), int(size[1] * zoom)
+    big = ImageOps.fit(img, (tw, th), method=Image.Resampling.LANCZOS, centering=(fx, fy))
+    left = int((tw - size[0]) * fx)
+    top = int((th - size[1]) * fy)
+    out = big.crop((left, top, left + size[0], top + size[1]))
+    out = ImageEnhance.Contrast(out).enhance(1.1)
+    return ImageEnhance.Color(out).enhance(1.12)
 
 
 def placeholder(size: tuple[int, int] = CANVAS, seed: int = 0) -> Image.Image:

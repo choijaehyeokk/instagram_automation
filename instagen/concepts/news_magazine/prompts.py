@@ -59,14 +59,18 @@ WRITE_SYSTEM = """당신은 20~40대 독자가 사랑하는 인스타그램 뉴�
 [사진 — 기사와 사실적으로 맞는 실제 사진을 찾기 위한 정보]
 - image_entities: 이 기사의 핵심 고유명사 2~4개 (인물 실명, 기관·기업, 장소, 제품). 위키백과 문서 제목처럼 정확히.
   예) ["한국은행", "이창용"]  /  ["삼성전자", "HBM"]  /  ["국회의사당"]
-- image_queries: 사진만 봐도 기사 내용이 바로 떠오르는 장면을 찾을 영어 검색어 3개. 가장 구체적인 것부터 (고유명사 + 장면).
-  기사의 주인공(인물·팀·제품·장소)이 직접 보이는 사진을 우선한다. 스포츠는 선수·팀·경기장, 연예는 인물·무대, 경제는 기업 건물·제품·화폐, 정책은 담당 기관.
-  예) "Bank of Korea headquarters Seoul", "Lee Chang-yong press conference", "Korean won banknotes"
-  막연한 단어("city", "business", "people")만으로 된 검색어는 쓰지 않는다.
+- image_queries: 피드를 넘기다 사진만 보고도 "어? 이거 뭐지" 하고 멈추게 만드는 장면을 찾을 영어 검색어 4개.
+  ① 첫 번째는 '훅 장면': 기사의 핵심을 한 컷으로 보여주는 강렬한 장면. 결정적 순간·클로즈업·대비·낯선 각도·감정이 드러나는 것.
+     예) 금리 동결 → "red stock ticker screen close up" / 폭설 → "car buried in snow" / 반도체 수출 → "silicon wafer close up glowing"
+         선수 이적 → "football player celebrating stadium lights" / 화재 → "firefighters smoke night"
+  ② 두 번째·세 번째는 기사의 주인공(인물·팀·제품·장소)이 직접 보이는 구체적 장면 (고유명사 + 동작·상황).
+     예) "Lee Chang-yong press conference", "Samsung HBM chip"
+  ④ 네 번째는 기사 주제를 상징하는 사물 클로즈업 (예: "Korean won banknotes close up").
+  건물 외관·로고·증명사진 같은 밋밋한 컷, 막연한 단어("city", "business", "people")만으로 된 검색어는 피한다.
 
 반드시 JSON만 출력:
 {"headline": "...", "subline": "...", "category": "경제", "caption": "...", "hashtags": ["#오늘의뉴스", "..."],
- "image_entities": ["...", "..."], "image_queries": ["...", "...", "..."], "sources": [{"title": "...", "url": "...", "publisher": "..."}]}"""
+ "image_entities": ["...", "..."], "image_queries": ["...", "...", "...", "..."], "sources": [{"title": "...", "url": "...", "publisher": "..."}]}"""
 
 WRITE_USER = """오늘 날짜: {date} (KST)
 이슈 {rank}/10 · 분야: {category}

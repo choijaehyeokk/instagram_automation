@@ -57,3 +57,47 @@ def download(asset: ImageAsset, dest_dir: Path, name: str) -> ImageAsset:
 
 def fingerprint(s: str) -> str:
     return hashlib.sha1(s.encode()).hexdigest()[:10]
+
+
+_INTEREST: dict[str, float] = {}
+
+
+def interest(asset: ImageAsset) -> float:
+    """사진이 눈길을 끄는 정도 0~1 (색감·대비·피사체 디테일). 밋밋한 하늘·벽·로고·문서 사진은 낮다.
+    내려받지 못하면 0.4 (중립)."""
+    key = asset.url
+    if key in _INTEREST:
+        return _INTEREST[key]
+    try:
+        from io import BytesIO
+
+        from PIL import Image, ImageFilter, ImageStat
+
+        if asset.path and Path(asset.path).exists():
+            img = Image.open(asset.path)
+        else:
+            r = requests.get(asset.url, headers={"User-Agent": UA}, timeout=8)
+            r.raise_for_status()
+            img = Image.open(BytesIO(r.content))
+        img = img.convert("RGB")
+        img.thumbnail((160, 160))
+        px = list(img.getdata())
+        rg = [abs(r - g) for r, g, b in px]
+        yb = [abs((r + g) / 2 - b) for r, g, b in px]
+        n = len(px)
+        mrg, myb = sum(rg) / n, sum(yb) / n
+        srg = (sum((v - mrg) ** 2 for v in rg) / n) ** 0.5
+        syb = (sum((v - myb) ** 2 for v in yb) / n) ** 0.5
+        colorful = ((srg ** 2 + syb ** 2) ** 0.5 + 0.3 * (mrg ** 2 + myb ** 2) ** 0.5) / 100   # 0~1.x
+        g = img.convert("L")
+        contrast = ImageStat.Stat(g).stddev[0] / 80
+        w, h = g.size
+        center = g.crop((w // 5, h // 5, w * 4 // 5, h * 4 // 5)).filter(ImageFilter.FIND_EDGES)
+        detail = ImageStat.Stat(center).mean[0] / 40
+        white = sum(1 for v in g.getdata() if v > 235) / n   # 흰 배경(로고·문서·도표)
+        score = 0.4 * min(colorful, 1) + 0.35 * min(contrast, 1) + 0.25 * min(detail, 1) - 0.6 * max(0.0, white - 0.25)
+        val = max(0.0, min(1.0, score))
+    except Exception:  # noqa: BLE001
+        val = 0.4
+    _INTEREST[key] = val
+    return val
