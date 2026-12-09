@@ -542,6 +542,7 @@ def test_spec_count_topup(A, monkeypatch):
         return out
 
     monkeypatch.setattr(SpecConcept, "_llm_posts", fake)
+    c.chunk = 4
     posts = c.auto(count=10)
     assert len(posts) == 10 and max(asked) <= c.chunk and len(asked) <= 5
 
@@ -553,3 +554,22 @@ def test_mindset_total(A, fake):
     c = concept_for(acc)
     posts = c.auto(total=2)
     assert len(posts) == 2
+
+
+def test_factual_story_scenes():
+    """3막 구성: 상식 깨기·지도·타임라인·카운트다운 샘플이 15초 이상, 장면이 모두 그려진다."""
+    import json
+    from pathlib import Path
+
+    from instagen.concepts import factual as F
+
+    posts = json.load(open(Path(F.__file__).parents[2] / "samples" / "factual.json"))["posts"]
+    stories = {p["spec"].get("story") for p in posts}
+    assert {"myth", "map", "timeline", "countdown"} <= stories
+    for p in posts[:4]:
+        spec = p["spec"]
+        sc = F.build_scenes(spec, "@x", "")
+        assert sum(s for s, _ in sc) >= F.STORY_MIN_SEC
+        assert abs(F.duration(spec) - sum(s for s, _ in sc)) < 1e-6
+        for _, fn in sc:
+            assert fn(0.5).size == (1080, 1920)

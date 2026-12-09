@@ -29,7 +29,9 @@ BAR = "#CFE3F7"
 PAPER = "#F6F7F9"
 FONT = "pretendard"
 TYPES = {"table": "순위표 TOP N", "tier": "티어표 S~E", "bars": "가로 막대", "column": "세로 막대",
-         "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명"}
+         "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명", "map": "시도 지도"}
+STORIES = {"myth": "상식 깨기", "countdown": "순위 카운트다운", "timeline": "변화 타임라인", "map": "지도",
+           "scale": "체감 환산", "versus": "대결", "classic": "기본"}
 TIER_COLORS = {"S": "#1677FF", "A": "#1FA2F5", "B": "#22C3E6", "C": "#2DD4BF", "D": "#7DD3C8", "E": "#A9B8CC"}
 MEDAL = {1: "#1677FF", 2: "#38BDF8", 3: "#2DD4BF"}
 M = 60
@@ -345,6 +347,11 @@ def _line(img, d, spec, box, shown: int, p: float) -> None:
         D.center_text(d, pts[i][0], py1 + 40, str(it.get("label", "")), lf, INK if i < shown else "#B8C0CC")
     if shown <= 0:
         return
+    # 타임라인: 지금 그려지는 시점을 배경에 크게
+    if spec.get("story") == "timeline" and not (shown == n and p >= 0.999):
+        yf = D.font(FONT, "black", 150)
+        yt = str(items[shown - 1].get("label", ""))
+        d.text((x1 - 20 - yf.getlength(yt), py1 - yf.size * 1.25), yt, font=yf, fill=D.mix("#FFFFFF", SKY, 0.3))
     # 지금까지 그려진 경로 (마지막 구간은 p만큼)
     path = pts[:shown]
     if shown >= 2:
@@ -689,8 +696,218 @@ def steps_of(spec: dict) -> int:
     return len(spec.get("items") or [])
 
 
+# ---------- 지도 (17개 시도 타일 지도) ----------
+SIDO = {"서울": (1, 0), "인천": (0, 0), "강원": (2, 0), "경기": (1, 1), "충북": (2, 1), "충남": (0, 2),
+        "세종": (1, 2), "경북": (3, 2), "대전": (1, 3), "대구": (3, 3), "전북": (0, 4), "경남": (2, 4),
+        "울산": (3, 4), "광주": (0, 5), "전남": (1, 5), "부산": (3, 5), "제주": (0, 6.3)}
+_SIDO_ALIAS = {"서울특별시": "서울", "부산광역시": "부산", "대구광역시": "대구", "인천광역시": "인천", "광주광역시": "광주",
+               "대전광역시": "대전", "울산광역시": "울산", "세종특별자치시": "세종", "경기도": "경기", "강원특별자치도": "강원",
+               "강원도": "강원", "충청북도": "충북", "충청남도": "충남", "전북특별자치도": "전북", "전라북도": "전북",
+               "전라남도": "전남", "경상북도": "경북", "경상남도": "경남", "제주특별자치도": "제주", "제주도": "제주"}
+
+
+def _sido(label: str) -> str:
+    lab = str(label).strip()
+    return _SIDO_ALIAS.get(lab, lab[:2] if lab[:2] in SIDO else lab)
+
+
+def _map(img, d, spec, box, shown: int, p: float) -> None:
+    """시도별 값: 낮은 곳부터 하나씩 색칠되고, 높을수록 진한 파랑. 1위는 테두리 + 왕관 배지."""
+    vals = {_sido(it.get("label", "")): _num(it) for it in spec.get("items") or []}
+    vals = {k: v for k, v in vals.items() if k in SIDO}
+    if not vals:
+        return _bars(img, d, spec, box, shown, p)
+    order = sorted(vals, key=lambda k: vals[k])          # 공개 순서: 낮은 곳 → 높은 곳
+    lo, hi = min(vals.values()), max(vals.values())
+    x0, y0, x1, y1 = box
+    leg_w = 150
+    cs = min((x1 - x0 - leg_w - 40) / 4.3, (y1 - y0) / 7.6 / 0.72)
+    rh, gap = cs * 0.72, cs * 0.08
+    gx = x0 + max(10, ((x1 - x0 - leg_w) - (4 * cs + 3 * gap)) / 2)
+    gy = y0 + ((y1 - y0) - (6.3 * (rh + gap) + rh)) / 2
+    unit = spec.get("unit", "")
+    top = order[-1]
+    nf = D.font(FONT, "black", int(cs * 0.24))
+    vf = D.font(FONT, "black", int(cs * 0.2))
+    for name, (cx, cy) in SIDO.items():
+        bx = (gx + cx * (cs + gap), gy + cy * (rh + gap), gx + cx * (cs + gap) + cs, gy + cy * (rh + gap) + rh)
+        v = vals.get(name)
+        idx = order.index(name) if name in vals else -1
+        on = idx >= 0 and idx < shown
+        q = p if idx == shown - 1 else 1.0
+        if on:
+            t = (v - lo) / ((hi - lo) or 1)
+            col = D.mix("#FFFFFF", D.mix(SOFT, RED, 0.12 + 0.88 * t), _ease(q))
+            fg = "white" if t > 0.5 and q > 0.6 else INK
+        else:
+            col, fg = "#EDF0F4", "#A9B2BF"
+        d.rounded_rectangle(bx, radius=int(cs * 0.12), fill=col, outline="white", width=3)
+        if on and name == top and q > 0.5:
+            d.rounded_rectangle((bx[0] - 5, bx[1] - 5, bx[2] + 5, bx[3] + 5), radius=int(cs * 0.14), outline=NAVY, width=6)
+            bf = D.font(FONT, "black", 24)
+            w = bf.getlength("1위") + 26
+            D.paste_gradient_rounded(img, (bx[2] - w + 8, bx[1] - 22, bx[2] + 8, bx[1] + 14), RED, MINT, 18)
+            d.text((bx[2] - w + 21, bx[1] - 20), "1위", font=bf, fill="white")
+        D.center_text(d, (bx[0] + bx[2]) / 2, bx[1] + rh * 0.14, name, nf, fg)
+        if on:
+            D.center_text(d, (bx[0] + bx[2]) / 2, bx[1] + rh * 0.52, _fmt(_count(v, q), unit, like=v), vf, fg)
+    # 범례 (높음 ↔ 낮음)
+    lx, ly0, ly1 = x1 - leg_w + 40, gy + 20, gy + rh * 4
+    leg = D.vgradient((28, int(ly1 - ly0)), RED, SOFT)
+    img.paste(leg, (int(lx), int(ly0)))
+    lf = D.font(FONT, "bold", 24)
+    d.text((lx + 40, ly0 - 4), _fmt(hi, unit, like=hi), font=lf, fill=NAVY)
+    d.text((lx + 40, ly1 - 24), _fmt(lo, unit, like=lo), font=lf, fill=SUB)
+    d.text((lx - 4, ly0 - 40), "높음", font=lf, fill=NAVY)
+    d.text((lx - 4, ly1 + 10), "낮음", font=lf, fill=SUB)
+
+
+# ---------- 이야기 장면 (상식 깨기 · 2막 해설 · 체감 환산 · 한 줄 정리) ----------
+def _tag(img, d, text: str, y: int = 160) -> None:
+    pf = D.font(FONT, "black", 40)
+    w = pf.getlength(text) + 80
+    D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y, D.W / 2 + w / 2, y + 72), RED, MINT, 36)
+    D.center_text(d, D.W / 2, y + 11, text, pf, "white")
+
+
+def _lines_block(img, d, lines: list[str], y: float, max_size: int = 96, alpha: float = 1.0) -> float:
+    lines = [ln for ln in lines if ln]
+    if not lines:
+        return y
+    hf = _headline_font(lines, max_size, D.W - 2 * M - 40)
+    for ln in lines:
+        _rich(d, D.W / 2, y, ln, hf, color=D.mix("#FFFFFF", INK, alpha), accent=D.mix("#FFFFFF", RED, alpha))
+        y += hf.size * 1.22
+    return y
+
+
+def render_myth(spec: dict, handle: str, logo: str = "", t: float = 1.0) -> Image.Image:
+    """상식 깨기: '다들 이렇게 알고 있죠' → 잠시 뒤 '사실은?' 도장."""
+    m = spec.get("myth") or {}
+    img = _paper()
+    d = ImageDraw.Draw(img)
+    _header(img, d, spec, logo)
+    _tag(img, d, str(m.get("label") or "흔히 이렇게 알고 있죠"))
+    lines = str(m.get("belief", "")).split("\n")
+    y = _lines_block(img, d, lines, 420, 96, alpha=min(1.0, t * 3))
+    if t > 0.45:
+        q = _ease((t - 0.45) / 0.3)
+        f = D.font(FONT, "black", int(70 + 30 * (1 - q)))
+        txt = str(m.get("twist") or "과연 그럴까요?")
+        w = f.getlength(txt) + 90
+        cy = y + 140
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        ld.rounded_rectangle((D.W / 2 - w / 2, cy - 20, D.W / 2 + w / 2, cy + f.size + 30), radius=24,
+                             outline=(*D.rgb(RED), int(255 * q)), width=8)
+        ld.text((D.W / 2 - f.getlength(txt) / 2, cy), txt, font=f, fill=(*D.rgb(RED), int(255 * q)))
+        layer = layer.rotate(-4, center=(D.W / 2, cy + 40), resample=Image.Resampling.BICUBIC)
+        img.paste(layer, (0, 0), layer)
+    _footer(d, spec, handle)
+    return img
+
+
+def act2_steps(spec: dict) -> int:
+    a = spec.get("act2") or {}
+    if a.get("chart"):
+        return max(1, steps_of(a["chart"]))
+    return max(1, len(a.get("points") or []))
+
+
+def render_act2(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0) -> Image.Image:
+    """2막: '왜 그럴까 / 세부 내역' — 두 번째 차트 또는 큰 숫자 카드 2~3개."""
+    a = spec.get("act2") or {}
+    img = _paper()
+    d = ImageDraw.Draw(img)
+    _header(img, d, spec, logo)
+    _tag(img, d, str(a.get("tag") or "더 들여다보면"), y=140)
+    y = _lines_block(img, d, str(a.get("title", "")).split("\n"), 250, 70)
+    total = act2_steps(spec)
+    shown = total if shown is None else shown
+    bottom = D.CANVAS_H - 260
+    if a.get("chart"):
+        ch = dict(a["chart"])
+        if ch.get("subtitle"):
+            sf = D.font(FONT, "bold", 34)
+            D.center_text(d, D.W / 2, y, str(ch["subtitle"]), sf, "#30353D")
+            y += 50
+        _DEC[0] = ch.get("decimals")
+        CHARTS.get(ch.get("type", "bars"), _bars)(img, d, ch, (M + 20, y + 20, D.W - 120, bottom), shown, p)
+        _DEC[0] = spec.get("decimals")
+    else:
+        pts = list(a.get("points") or [])[:3]
+        n = max(1, len(pts))
+        gap = 22
+        ch = min(230, (bottom - y - 20 - gap * (n - 1)) / n)
+        for i, pt in enumerate(pts):
+            if i >= shown:
+                break
+            q = _ease(p) if i == shown - 1 else 1.0
+            top = y + 20 + i * (ch + gap) + (1 - q) * 40
+            bx = (M + 30, top, D.W - 120, top + ch)
+            D.shadow(img, bx, radius=28, alpha=int(30 * q))
+            d.rounded_rectangle(bx, radius=28, fill=D.mix(PAPER, "#FFFFFF", q), outline=LINE, width=2)
+            d.rounded_rectangle((bx[0], bx[1], bx[0] + 14, bx[3]), radius=7, fill=PALETTE[i % len(PALETTE)])
+            bf = D.font(FONT, "black", int(min(84, ch * 0.42)))
+            big = str(pt.get("big", ""))
+            while bf.getlength(big) > 330 and bf.size > 36:
+                bf = D.font(FONT, "black", bf.size - 4)
+            d.text((bx[0] + 44, (bx[1] + bx[3]) / 2 - bf.size * 0.64), big, font=bf, fill=RED)
+            tf = D.font(FONT, "bold", int(min(38, ch * 0.2)))
+            tx = bx[0] + 44 + max(330, bf.getlength(big)) + 30
+            tl = D.wrap(str(pt.get("text", "")), tf, bx[2] - tx - 24)[:3]
+            D.text_block(d, (tx, (bx[1] + bx[3]) / 2 - len(tl) * tf.size * 0.68), tl, tf, INK, spacing=1.3)
+    _footer(d, spec, handle)
+    return img
+
+
+def render_scale(spec: dict, handle: str, logo: str = "", t: float = 1.0) -> Image.Image:
+    """체감 환산: 큰 숫자를 내 생활 단위로 (예: 지하철 한 칸 160명 중 32명)."""
+    sc = spec.get("scale") or {}
+    img = _paper()
+    d = ImageDraw.Draw(img)
+    _header(img, d, spec, logo)
+    _tag(img, d, str(sc.get("tag") or "내 생활로 바꾸면"))
+    y = _lines_block(img, d, str(sc.get("lead", "")).split("\n"), 380, 72)
+    big = str(sc.get("big", ""))
+    if big:
+        q = _ease(min(1.0, t * 2))
+        bf = D.font(FONT, "black", int(240 * (0.7 + 0.3 * q)))
+        while bf.getlength(big) > D.W - 2 * M and bf.size > 90:
+            bf = D.font(FONT, "black", bf.size - 10)
+        tmp = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(tmp).text((D.W / 2 - bf.getlength(big) / 2, y + 30), big, font=bf, fill=(*D.rgb(RED), int(255 * q)))
+        img.paste(tmp, (0, 0), tmp)
+        y += 30 + bf.size * 1.15
+    if t > 0.4:
+        sf = D.font(FONT, "bold", 44)
+        for ln in str(sc.get("sub", "")).split("\n")[:3]:
+            _rich(d, D.W / 2, y, ln, sf, color="#30353D")
+            y += 62
+    _footer(d, spec, handle)
+    return img
+
+
+def render_takeaway(spec: dict, handle: str, logo: str = "") -> Image.Image:
+    img = _paper()
+    d = ImageDraw.Draw(img)
+    _header(img, d, spec, logo)
+    _tag(img, d, "한 줄 정리", y=380)
+    _lines_block(img, d, str(spec.get("takeaway", "")).split("\n"), 520, 92)
+    sf = D.font(FONT, "bold", 30)
+    src = str(spec.get("source", "")).strip()
+    if src:
+        lines = D.wrap("출처 · " + src, sf, D.W - 2 * M - 120)[:2]
+        yy = 880
+        for ln in lines:
+            D.center_text(d, D.W / 2, yy, ln, sf, SUB)
+            yy += 44
+    _footer(d, spec, handle)
+    return img
+
+
 CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "line": _line,
-          "donut": _donut, "versus": _versus, "picto": _picto}
+          "donut": _donut, "versus": _versus, "picto": _picto, "map": _map}
 
 
 FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대로, 릴스는 세이프존 안에 붙임)
@@ -723,7 +940,7 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
             D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
             y += 40 + 44
         kind = {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
-                "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
+                "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)
         w = pf.getlength(kind) + 90
         D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), RED, MINT, 40)
@@ -775,9 +992,24 @@ class FactualConcept(SpecConcept):
     description = "한국·세계 데이터 릴스 (훅 → 맞혀보기 → 표·차트 공개, 출처 필수)"
     sample_file = "factual.json"
     web_search = True
-    chunk = 4  # 캡션이 길어서 API 1회에 4개씩
+    chunk = 1  # 한 편씩 꼼꼼히 (3막 구성 + 자체 점검) — 편당 API 1회
     REEL_VER = "5"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
+
+    def prompt_vars(self, count: int, topic: str) -> dict:
+        """최근 배치에서 쓴 이야기 형식 → 이번에는 다른 형식을 고르게."""
+        from instagen.core.models import load_json
+
+        seen: list[str] = []
+        for b in self.account.batches()[:10]:
+            try:
+                seen += [p["extra"]["spec"].get("story", "") for p in load_json(b / "posts.json")["posts"]]
+            except Exception:  # noqa: BLE001
+                continue
+        for p in self.load() if self.posts_path.exists() else []:
+            seen.append(p.extra.get("spec", {}).get("story", ""))
+        seen = [x for x in seen if x][-4:]
+        return {"recent_story": ", ".join(STORIES.get(x, x) for x in seen) or "(없음)"}
 
     def card_paths(self, post: Post) -> list[Path]:
         """[완성 화면 4:5 = 피드 게시물, 릴스 커버(훅 화면) 4:5]"""
@@ -802,29 +1034,54 @@ class FactualConcept(SpecConcept):
 
 
 MIN_SEC = 10.0      # 릴스 한 편 최소 길이
+STORY_MIN_SEC = 15.0  # 2막·정리가 있는 3막 구성은 15초 이상
 MAX_STEP_SEC = 1.4
+MYTH_SEC, ACT2_SEC, SCALE_SEC, TAKE_SEC, BOARD_HOLD = 2.8, 4.2, 3.2, 2.6, 2.6
+
+
+def _has_story(spec: dict) -> bool:
+    return bool(spec.get("act2") or spec.get("takeaway") or spec.get("myth") or spec.get("scale"))
 
 
 def _timing(spec: dict) -> tuple[bool, float, float]:
-    """(맞혀보기 여부, 항목당 공개 시간, 완성 화면 유지 시간). 10초가 안 되면 공개를 천천히, 그래도 모자라면 유지 시간을 늘린다."""
+    """(맞혀보기 여부, 항목당 공개 시간, 완성 화면 유지 시간). 최소 길이가 안 되면 공개를 천천히, 그래도 모자라면 유지 시간을 늘린다."""
     guess = bool((spec.get("guess") or {}).get("choices"))
     n = max(1, steps_of(spec))
-    step = LINE_STEP_SEC if spec.get("type") in ("line", "versus", "donut", "picto") else STEP_SEC
-    fixed = HOOK_SEC + (GUESS_SEC + ANSWER_SEC if guess else 0) + 0.5
-    short = MIN_SEC + 0.5 - (fixed + n * step + HOLD_SEC)
+    kind = spec.get("type")
+    step = LINE_STEP_SEC if kind in ("line", "versus", "donut", "picto") else STEP_SEC
+    if kind == "map":
+        step = 0.32
+    story = _has_story(spec)
+    extra = ((MYTH_SEC if spec.get("myth") else 0) + (ACT2_SEC if spec.get("act2") else 0)
+             + (SCALE_SEC if spec.get("scale") else 0) + (TAKE_SEC if spec.get("takeaway") else 0))
+    base_hold = BOARD_HOLD if story else HOLD_SEC
+    floor = STORY_MIN_SEC if story else MIN_SEC
+    fixed = HOOK_SEC + (GUESS_SEC + ANSWER_SEC if guess else 0) + 0.5 + extra
+    short = floor + 0.5 - (fixed + n * step + base_hold)
     if short > 0:
         step = min(MAX_STEP_SEC, step + short / n)
-    hold = max(HOLD_SEC, MIN_SEC + 0.5 - (fixed + n * step))
+    hold = max(base_hold, floor + 0.5 - (fixed + n * step))
     return guess, step, hold
+
+
+def _reveal_secs(spec: dict, step: float) -> float:
+    n = max(1, steps_of(spec))
+    return step * n + (step * 1.5 if spec.get("story") == "countdown" else 0)  # 1위는 뜸 들여 공개
 
 
 def build_scenes_plan(spec: dict):
     """그림 없이 장면 길이만 (테스트·미리보기용)."""
     guess, step, hold = _timing(spec)
     plan = [(HOOK_SEC, None)]
+    if spec.get("myth"):
+        plan.append((MYTH_SEC, None))
     if guess:
         plan += [(GUESS_SEC, None), (ANSWER_SEC, None)]
-    return plan + [(0.5, None), (step * max(1, steps_of(spec)), None), (hold, None)]
+    plan += [(0.5, None), (_reveal_secs(spec, step), None), (hold, None)]
+    for key, sec in (("act2", ACT2_SEC), ("scale", SCALE_SEC), ("takeaway", TAKE_SEC)):
+        if spec.get(key):
+            plan.append((sec, None))
+    return plan
 
 
 def duration(spec: dict) -> float:
@@ -832,26 +1089,47 @@ def duration(spec: dict) -> float:
 
 
 def build_scenes(spec: dict, handle: str, logo: str, final: Image.Image | None = None, curiosity: bool = False):
-    """훅 → (맞혀보기 3·2·1 → 정답) → 항목 하나씩 공개 → 완성 화면. 맨 위에 진행 막대.
+    """1막: 훅 → (상식 깨기) → (맞혀보기 3·2·1 → 정답) → 항목 하나씩 공개 → 완성 화면
+    2막: 해설·세부 차트 → (체감 환산)   3막: 한 줄 정리. 맨 위에 진행 막대.
 
-    공개 구간은 한 장면으로 이어서 매 프레임(30fps)마다 새로 그린다 → 막대·선·숫자가 끊김 없이 움직인다.
+    움직이는 구간은 매 프레임(30fps)마다 새로 그린다 → 막대·선·숫자가 끊김 없이 움직인다.
     """
     h, lg = handle, logo
     guess, step, hold = _timing(spec)
     total = max(1, steps_of(spec))
     sc = [(HOOK_SEC, render(spec, h, lg, hook_only=True, curiosity=curiosity))]
+    if spec.get("myth"):
+        sc.append((MYTH_SEC, lambda t: render_myth(spec, h, lg, t=t)))
     if guess:
         sc.append((GUESS_SEC, lambda t: render_guess(spec, h, lg, t=t)))
         sc.append((ANSWER_SEC, render_guess(spec, h, lg, reveal=True)))
     sc.append((0.5, render(spec, h, lg, shown=0)))
+    rsec = _reveal_secs(spec, step)
+    last_w = 2.5 if spec.get("story") == "countdown" else 1.0   # 카운트다운: 마지막(1위)은 2.5배 천천히
 
     def reveal(t: float) -> Image.Image:
-        pos = min(t, 1.0) * total
-        k = min(total, int(pos) + 1)
-        return render(spec, h, lg, shown=k, p=min(1.0, pos - (k - 1)))
+        units = (total - 1) + last_w
+        pos = min(t, 1.0) * units
+        if pos < total - 1:
+            k, frac = int(pos) + 1, pos - int(pos)
+        else:
+            k, frac = total, (pos - (total - 1)) / last_w
+        return render(spec, h, lg, shown=k, p=min(1.0, frac))
 
-    sc.append((step * total, reveal))
+    sc.append((rsec, reveal))
     sc.append((hold, final if final is not None else render(spec, h, lg)))
+    if spec.get("act2"):
+        n2 = act2_steps(spec)
+
+        def act2(t: float) -> Image.Image:
+            pos = min(1.0, t / 0.7) * n2          # 앞 70% 동안 하나씩 공개, 나머지는 멈춰서 읽기
+            k = min(n2, int(pos) + 1)
+            return render_act2(spec, h, lg, shown=k, p=min(1.0, pos - (k - 1)))
+        sc.append((ACT2_SEC, act2))
+    if spec.get("scale"):
+        sc.append((SCALE_SEC, lambda t: render_scale(spec, h, lg, t=t)))
+    if spec.get("takeaway"):
+        sc.append((TAKE_SEC, render_takeaway(spec, h, lg)))
     # 진행 막대
     dur = sum(sec for sec, _ in sc)
     out, start = [], 0.0

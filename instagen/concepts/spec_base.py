@@ -91,7 +91,8 @@ class SpecConcept(Concept):
             need = count - (len(posts) - start)
             n = min(self.chunk, need)
             calls += 1
-            self.log(f"{len(posts) - start + 1}~{len(posts) - start + n}번째 작성 중… (API {calls}회째)"
+            k0 = len(posts) - start + 1
+            self.log(f"{k0 if n == 1 else f'{k0}~{k0 + n - 1}'}번째 작성 중… (API {calls}회째)"
                      + (f" 주제: {topic}" if topic else ""))
             recent_list = self._recent() + [k for p in posts for k in self.dedupe_keys(asdict(p))]
             recent = "\n".join(f"- {r}" for r in recent_list[-150:]) or "- (없음)"
