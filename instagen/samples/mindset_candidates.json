@@ -1,169 +1,169 @@
 {
-  "meta": {
-    "date": "sample"
+ "meta": {
+  "date": "sample"
+ },
+ "posts": [
+  {
+   "id": "01",
+   "concept": "mindset",
+   "headline": "연락 안 한 게 아니라\n할 말이 없어진 거다",
+   "subline": "",
+   "caption": "연락 안 한 게 아니라 할 말이 없어진 거다\n\n예전엔 아무 일 없어도 전화하던 친구가 있었다.\n\n바빠서 멀어진 줄 알았는데, 사실은 서로의 하루를 모르게 된 거였다.\n\n할 말은 거창한 소식이 아니라 사소한 하루에서 나온다.\n\n오늘은 근황 대신 점심 메뉴 하나 보내 본다.",
+   "category": "discipline",
+   "hashtags": [
+    "#자기계발",
+    "#마인드셋",
+    "#동기부여",
+    "#멘탈",
+    "#자기관리",
+    "#운동하는남자",
+    "#BECOMING"
+   ],
+   "image_query": "",
+   "sources": [],
+   "extra": {
+    "keyword": "",
+    "author": "",
+    "form": "split",
+    "quote_en": "",
+    "panel_query": ""
+   },
+   "image": {}
   },
-  "posts": [
-    {
-      "id": "01",
-      "concept": "mindset",
-      "headline": "아무도 기대하지 않았다\n그래서 마음껏 증명했다",
-      "subline": "",
-      "caption": "아무도 기대하지 않았다 그래서 마음껏 증명했다\n\n기대가 없다는 건 부담도 없다는 뜻이다.\n아무도 안 볼 때 쌓은 것만이 진짜 내 것이 된다.\n\n오늘 할 일: 남에게 말하지 말고, 하나만 끝내라.",
-      "category": "discipline",
-      "hashtags": [
-        "#자기계발",
-        "#마인드셋",
-        "#동기부여",
-        "#멘탈",
-        "#자기관리",
-        "#운동하는남자",
-        "#BECOMING"
-      ],
-      "image_query": "",
-      "sources": [],
-      "extra": {
-        "keyword": "",
-        "author": "",
-        "form": "split",
-        "quote_en": "",
-        "panel_query": ""
-      },
-      "image": {}
-    },
-    {
-      "id": "02",
-      "concept": "mindset",
-      "headline": "가는 길을 막는 것이\n곧 길이 된다.",
-      "subline": "",
-      "caption": "가는 길을 막는 것이 곧 길이 된다.\n\n막힌 게 아니다. 그게 네가 가야 할 방향이다.\n불편한 일일수록 너를 바꾼다.\n\n오늘 할 일: 미뤄둔 가장 불편한 일 하나를 먼저 해라.",
-      "category": "stoic",
-      "hashtags": [
-        "#자기계발",
-        "#마인드셋",
-        "#동기부여",
-        "#멘탈",
-        "#자기관리",
-        "#운동하는남자",
-        "#BECOMING"
-      ],
-      "image_query": "",
-      "sources": [],
-      "extra": {
-        "keyword": "",
-        "author": "마르쿠스 아우렐리우스",
-        "form": "quote",
-        "quote_en": "",
-        "panel_query": ""
-      },
-      "image": {}
-    },
-    {
-      "id": "03",
-      "concept": "mindset",
-      "headline": "지쳤다고 말하는 대신\n한 번 더 들었다",
-      "subline": "",
-      "caption": "지쳤다고 말하는 대신 한 번 더 들었다\n\n한계라고 느끼는 순간이 성장이 시작되는 지점이다.\n딱 한 번만 더. 그 한 번이 너를 갈라놓는다.\n\n오늘 할 일: 그만두고 싶을 때 한 세트만 더.",
-      "category": "resilience",
-      "hashtags": [
-        "#자기계발",
-        "#마인드셋",
-        "#동기부여",
-        "#멘탈",
-        "#자기관리",
-        "#운동하는남자",
-        "#BECOMING"
-      ],
-      "image_query": "",
-      "sources": [],
-      "extra": {
-        "keyword": "",
-        "author": "",
-        "form": "split",
-        "quote_en": "",
-        "panel_query": ""
-      },
-      "image": {}
-    },
-    {
-      "id": "04",
-      "concept": "mindset",
-      "headline": "네가 미룬 그 일,\n누군가는 오늘 끝냈다.",
-      "subline": "",
-      "caption": "네가 미룬 그 일, 누군가는 오늘 끝냈다.\n\n시간은 공평하다. 쓰는 사람만 다르다.\n\n오늘 할 일: 미룬 일 하나를 10분만 시작해라.",
-      "category": "hard_truth",
-      "hashtags": [
-        "#자기계발",
-        "#마인드셋",
-        "#동기부여",
-        "#멘탈",
-        "#자기관리",
-        "#운동하는남자",
-        "#BECOMING"
-      ],
-      "image_query": "",
-      "sources": [],
-      "extra": {
-        "keyword": "",
-        "author": "",
-        "form": "cinema",
-        "quote_en": "",
-        "panel_query": ""
-      },
-      "image": {}
-    },
-    {
-      "id": "05",
-      "concept": "mindset",
-      "headline": "박수는 바라지 않았다\n결과로 대답할 뿐",
-      "subline": "",
-      "caption": "박수는 바라지 않았다 결과로 대답할 뿐\n\n말이 많으면 증명할 게 없다는 뜻이다.\n조용히 쌓고, 결과로 말해라.\n\n오늘 할 일: 목표를 SNS 대신 노트에 적어라.",
-      "category": "ambition",
-      "hashtags": [
-        "#자기계발",
-        "#마인드셋",
-        "#동기부여",
-        "#멘탈",
-        "#자기관리",
-        "#운동하는남자",
-        "#BECOMING"
-      ],
-      "image_query": "",
-      "sources": [],
-      "extra": {
-        "keyword": "",
-        "author": "",
-        "form": "split",
-        "quote_en": "",
-        "panel_query": ""
-      },
-      "image": {}
-    },
-    {
-      "id": "06",
-      "concept": "mindset",
-      "headline": "혼자인 시간을 견디는 사람이\n결국 혼자 서는 법을 안다.",
-      "subline": "",
-      "caption": "혼자인 시간을 견디는 사람이 결국 혼자 서는 법을 안다.\n\n외로움은 약함이 아니다. 단련되는 중이다.\n\n오늘 할 일: 한 시간, 휴대폰을 끄고 너와 있어라.",
-      "category": "solitude",
-      "hashtags": [
-        "#자기계발",
-        "#마인드셋",
-        "#동기부여",
-        "#멘탈",
-        "#자기관리",
-        "#운동하는남자",
-        "#BECOMING"
-      ],
-      "image_query": "",
-      "sources": [],
-      "extra": {
-        "keyword": "",
-        "author": "",
-        "form": "cinema",
-        "quote_en": "",
-        "panel_query": ""
-      },
-      "image": {}
-    }
-  ]
+  {
+   "id": "02",
+   "concept": "mindset",
+   "headline": "가는 길을 막는 것이\n곧 길이 된다.",
+   "subline": "",
+   "caption": "가는 길을 막는 것이 곧 길이 된다.\n\n막힌 게 아니다. 그게 네가 가야 할 방향이다.\n불편한 일일수록 너를 바꾼다.\n\n오늘 할 일: 미뤄둔 가장 불편한 일 하나를 먼저 해라.",
+   "category": "stoic",
+   "hashtags": [
+    "#자기계발",
+    "#마인드셋",
+    "#동기부여",
+    "#멘탈",
+    "#자기관리",
+    "#운동하는남자",
+    "#BECOMING"
+   ],
+   "image_query": "",
+   "sources": [],
+   "extra": {
+    "keyword": "",
+    "author": "마르쿠스 아우렐리우스",
+    "form": "quote",
+    "quote_en": "",
+    "panel_query": ""
+   },
+   "image": {}
+  },
+  {
+   "id": "03",
+   "concept": "mindset",
+   "headline": "내일부터라고 했던 날이\n벌써 일 년이다",
+   "subline": "",
+   "caption": "내일부터라고 했던 날이 벌써 일 년이다\n\n월요일, 다음 달, 새해. 시작하기 좋은 날은 늘 조금 뒤에 있었다.\n\n준비가 덜 돼서가 아니라 시작하면 못하는 내가 드러날까 봐 미뤘다.\n\n완벽한 첫날은 오지 않는다.\n\n오늘 10분, 엉망으로라도 시작한다.",
+   "category": "resilience",
+   "hashtags": [
+    "#자기계발",
+    "#마인드셋",
+    "#동기부여",
+    "#멘탈",
+    "#자기관리",
+    "#운동하는남자",
+    "#BECOMING"
+   ],
+   "image_query": "",
+   "sources": [],
+   "extra": {
+    "keyword": "",
+    "author": "",
+    "form": "split",
+    "quote_en": "",
+    "panel_query": ""
+   },
+   "image": {}
+  },
+  {
+   "id": "04",
+   "concept": "mindset",
+   "headline": "바쁘다는 말,\n사실은 무서웠던 거다.",
+   "subline": "",
+   "caption": "바쁘다는 말, 사실은 무서웠던 거다.\n\n하루 종일 정신없었는데 정작 중요한 건 하나도 안 했다.\n\n바쁨은 가장 그럴듯한 핑계다. 해야 할 일을 마주하지 않아도 되니까.\n\n일정이 꽉 찬 날일수록 비어 있는 건 나였다.\n\n오늘 할 일 목록에서 가장 무서운 일 하나만 맨 위에 둔다.",
+   "category": "hard_truth",
+   "hashtags": [
+    "#자기계발",
+    "#마인드셋",
+    "#동기부여",
+    "#멘탈",
+    "#자기관리",
+    "#운동하는남자",
+    "#BECOMING"
+   ],
+   "image_query": "",
+   "sources": [],
+   "extra": {
+    "keyword": "",
+    "author": "",
+    "form": "cinema",
+    "quote_en": "",
+    "panel_query": ""
+   },
+   "image": {}
+  },
+  {
+   "id": "05",
+   "concept": "mindset",
+   "headline": "남들 사는 거 보느라\n내 하루를 못 봤다",
+   "subline": "",
+   "caption": "남들 사는 거 보느라 내 하루를 못 봤다\n\n자기 전 한 시간, 남의 여행과 승진과 새 차를 넘겨 봤다.\n\n화면 속 그들은 하이라이트였고, 나는 내 하루 전체를 거기에 대고 있었다.\n\n비교는 늘 불공평한 경기다.\n\n오늘 밤은 휴대폰을 침대 밖에 두고 잔다.",
+   "category": "ambition",
+   "hashtags": [
+    "#자기계발",
+    "#마인드셋",
+    "#동기부여",
+    "#멘탈",
+    "#자기관리",
+    "#운동하는남자",
+    "#BECOMING"
+   ],
+   "image_query": "",
+   "sources": [],
+   "extra": {
+    "keyword": "",
+    "author": "",
+    "form": "split",
+    "quote_en": "",
+    "panel_query": ""
+   },
+   "image": {}
+  },
+  {
+   "id": "06",
+   "concept": "mindset",
+   "headline": "혼자인 시간을 견디는 사람이\n결국 혼자 서는 법을 안다.",
+   "subline": "",
+   "caption": "혼자인 시간을 견디는 사람이 결국 혼자 서는 법을 안다.\n\n약속 없는 주말, 조용한 방이 어색해서 괜히 누군가를 찾았다.\n\n혼자 있는 시간은 비어 있는 시간이 아니라 나를 듣는 시간이다.\n\n그 시간을 견딘 만큼 누구 없이도 무너지지 않는다.\n\n오늘 한 시간, 휴대폰 없이 걷는다.",
+   "category": "solitude",
+   "hashtags": [
+    "#자기계발",
+    "#마인드셋",
+    "#동기부여",
+    "#멘탈",
+    "#자기관리",
+    "#운동하는남자",
+    "#BECOMING"
+   ],
+   "image_query": "",
+   "sources": [],
+   "extra": {
+    "keyword": "",
+    "author": "",
+    "form": "cinema",
+    "quote_en": "",
+    "panel_query": ""
+   },
+   "image": {}
+  }
+ ]
 }
