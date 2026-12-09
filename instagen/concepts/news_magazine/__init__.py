@@ -87,7 +87,7 @@ class NewsMagazineConcept(Concept):
                           "적절히 섞는다 (정치·사회·국제는 각각 최대 2개). 같은 분야 안에서는 이슈도 순. "
                           f"category는 다음 중 하나: {', '.join(collector.CATEGORIES)}.")
             recent = self._recent_issues()
-            result = LLM().json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
+            result = LLM(light=True).json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
                 date=today_kst(), count=len(items), items=lines, n=count + 8, scope=scope_rule,
                 recent="\n".join(f"- {r}" for r in recent[:60]) or "- (없음)"))
             by_id = {it["id"]: it for it in items}

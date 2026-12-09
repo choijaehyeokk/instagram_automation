@@ -65,7 +65,7 @@ class SpecConcept(Concept):
         from instagen.config import settings
         from instagen.core.llm import LLM
 
-        data = LLM(effort=settings.claude_effort_light if self.light else None).json(self.SYSTEM + self.copy_tone_hint_spec(), user, web_search=web_search, max_web_searches=8)
+        data = LLM(light=self.light).json(self.SYSTEM + self.copy_tone_hint_spec(), user, web_search=web_search, max_web_searches=4)
         return data.get("posts") if isinstance(data, dict) else data
 
     def copy_tone_hint_spec(self) -> str:

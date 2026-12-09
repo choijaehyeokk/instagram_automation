@@ -74,15 +74,15 @@ def _cache_put(key: str, value: Any) -> None:
 
 
 class LLM:
-    def __init__(self, model: str | None = None, effort: str | None = None):
+    def __init__(self, model: str | None = None, effort: str | None = None, light: bool = False):
         try:
             import anthropic
         except ImportError as e:  # pragma: no cover
             raise LLMError("anthropic 패키지가 필요합니다: pip install -r requirements.txt") from e
         self._anthropic = anthropic
         self.client = anthropic.Anthropic()
-        self.model = model or settings.claude_model
-        self.effort = effort or settings.claude_effort
+        self.model = model or (settings.claude_model_light if light else settings.claude_model)
+        self.effort = effort or (settings.claude_effort_light if light else settings.claude_effort)
 
     def json(
         self,
@@ -110,9 +110,9 @@ class LLM:
             system=system,
             thinking={"type": "adaptive"},
             output_config={"effort": self.effort},
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
         )
+        if "opus" in self.model or "fable" in self.model:  # 거절 시 서버에서 다른 모델로 자동 재시도
+            kwargs.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
         if tools:
             kwargs["tools"] = tools
 

@@ -59,7 +59,7 @@ class MindsetConcept(Concept):
                     form="split (반전형)" if t.layout == "split" else "quote (명언형) 또는 cinema (직격형)",
                     quotes="\n".join(f"- {q} — {a}" for q, a in pool[:3]) or "- (없음)"))
             self.log(f"Type {len(chosen)}개 × 후보 {per_type}개를 한 번에 작성 중… (API 1회)")
-            data = LLM(effort=settings.claude_effort_light).json(
+            data = LLM(light=True).json(
                 prompts.SYSTEM + self.copy_tone_hint(), prompts.USER_ALL.format(
                     n=per_type, types="\n\n".join(blocks),
                     recent="\n".join(f"- {r}" for r in recent[-80:]) or "- (없음)"),
@@ -88,7 +88,7 @@ class MindsetConcept(Concept):
             from instagen.core.llm import LLM
 
             self.log(f"문장 {n}개 작성 중…")
-            data = LLM(effort=settings.claude_effort_light).json(prompts.REEL_SYSTEM, prompts.REEL_USER.format(
+            data = LLM(light=True).json(prompts.REEL_SYSTEM, prompts.REEL_USER.format(
                 n=n, theme=theme or "(자유)", recent="\n".join(f"- {r}" for r in self._recent()[-60:]) or "- (없음)"))
         lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
         if not self.sample:
@@ -115,7 +115,7 @@ class MindsetConcept(Concept):
         from instagen.core.llm import LLM
         from instagen.core.vision import image_block
 
-        llm = LLM(effort=settings.claude_effort_light)
+        llm = LLM(light=True)
         posts = []
         type_list = ", ".join(f"{t.key}({t.name})" for t in TYPES)
         for i, group in enumerate(([list(uploads)] if combine else [[u] for u in uploads]), start):
@@ -141,7 +141,7 @@ class MindsetConcept(Concept):
 
         self.log(f"주제 게시물 작성 중: {topic}")
         type_list = ", ".join(f"{t.key}({t.name})" for t in TYPES)
-        data = LLM(effort=settings.claude_effort_light).json(prompts.SYSTEM + self.copy_tone_hint(), prompts.TOPIC_USER.format(
+        data = LLM(light=True).json(prompts.SYSTEM + self.copy_tone_hint(), prompts.TOPIC_USER.format(
             topic=topic, note=note or "(없음)", types=type_list))
         posts = self.load()
         post = self._post_from(f"{len(posts) + 1:02d}", data, data.get("type") if data.get("type") in BY_KEY else TYPES[0].key)

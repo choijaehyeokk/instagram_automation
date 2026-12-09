@@ -28,6 +28,8 @@ class Settings:
     claude_effort: str = os.getenv("CLAUDE_EFFORT") or "high"
     # 짧은 문장·퀴즈처럼 깊게 생각할 필요가 적은 작업용 (비용 절약). 뉴스·데이터·두뇌 문제는 claude_effort 사용.
     claude_effort_light: str = os.getenv("CLAUDE_EFFORT_LIGHT") or "medium"
+    # 가벼운 작업(자기계발 문장·퀴즈·뉴스 이슈 고르기)용 모델: Opus의 절반 가격. Opus로 되돌리려면 .env에 CLAUDE_MODEL_LIGHT=claude-opus-5-5
+    claude_model_light: str = os.getenv("CLAUDE_MODEL_LIGHT") or "claude-sonnet-5-5"
     news_use_web_search: bool = _bool("NEWS_USE_WEB_SEARCH", True)
     pexels_api_key: str = os.getenv("PEXELS_API_KEY", "")
     unsplash_access_key: str = os.getenv("UNSPLASH_ACCESS_KEY", "")
