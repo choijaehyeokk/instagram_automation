@@ -75,7 +75,8 @@ class NewsMagazineConcept(Concept):
                 raise RuntimeError(f"오늘({today_kst()}) 발행된 기사가 {len(items)}건뿐입니다. "
                                    "이른 시간이면 조금 뒤에 다시 실행하거나, 네트워크/피드를 확인하세요.")
             scope = "·".join(cats) if cats else "전체"
-            self.log(f"{today_kst()} 발행 기사 {len(items)}건 수집 ({scope}) → 이슈 {count}개 선정 중…")
+            n_pub = len({it.get("publisher") for it in items})
+            self.log(f"{today_kst()} 발행 기사 {len(items)}건 · 언론사 {n_pub}곳 수집 ({scope}) → 이슈 {count}개 선정 중…")
             items.sort(key=lambda it: -it.get("coverage", 1))
             lines = "\n".join(
                 f"[{it['id']}] ({it['publisher']}{', ' + it['category'] if it.get('category') else ''}"
@@ -102,6 +103,9 @@ class NewsMagazineConcept(Concept):
             for iss in issues:
                 mix[iss.get("category", "")] = mix.get(iss.get("category", ""), 0) + 1
             self.log("분야 배분: " + ", ".join(f"{k} {v}" for k, v in mix.items()))
+            collector.vary_sources(issues)
+            pubs = collector.publisher_mix(issues)
+            self.log(f"대표 기사 언론사 {len(pubs)}곳: " + ", ".join(f"{k} {v}" for k, v in pubs.items()))
             save_json(self.dir / "raw_items.json", items)
         save_json(self.dir / "issues.json", {"date": today_kst(), "issues": issues})
         for iss in issues:

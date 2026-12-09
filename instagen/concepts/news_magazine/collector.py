@@ -18,8 +18,8 @@ ALIASES: dict[str, list[str]] = {"시사": ["정치", "사회", "국제"]}
 _G = "https://news.google.com/rss/headlines/section/topic/{}?hl=ko&gl=KR&ceid=KR:ko"
 # (피드 이름, URL, 분야) — 분야가 None이면 종합 피드 (어떤 분야를 골라도 함께 본다)
 FEEDS: list[tuple[str, str, str | None]] = [
+    # 여러 언론사를 모아 주는 피드 (기사마다 실제 언론사 이름이 붙어 옴)
     ("Google 뉴스 주요", "https://news.google.com/rss?hl=ko&gl=KR&ceid=KR:ko", None),
-    ("연합뉴스 최신", "https://www.yna.co.kr/rss/news.xml", None),
     ("Google 뉴스 국내", _G.format("NATION"), "사회"),
     ("Google 뉴스 세계", _G.format("WORLD"), "국제"),
     ("Google 뉴스 경제", _G.format("BUSINESS"), "경제"),
@@ -28,18 +28,25 @@ FEEDS: list[tuple[str, str, str | None]] = [
     ("Google 뉴스 건강", _G.format("HEALTH"), "생활·문화"),
     ("Google 뉴스 엔터", _G.format("ENTERTAINMENT"), "연예"),
     ("Google 뉴스 스포츠", _G.format("SPORTS"), "스포츠"),
-    ("연합뉴스 정치", "https://www.yna.co.kr/rss/politics.xml", "정치"),
-    ("연합뉴스 북한", "https://www.yna.co.kr/rss/northkorea.xml", "정치"),
+    # 언론사 직접 피드 (한 곳에 몰리지 않게 매체마다 1~3개만)
+    ("연합뉴스", "https://www.yna.co.kr/rss/news.xml", None),
     ("연합뉴스 경제", "https://www.yna.co.kr/rss/economy.xml", "경제"),
-    ("연합뉴스 마켓", "https://www.yna.co.kr/rss/market.xml", "경제"),
-    ("연합뉴스 산업", "https://www.yna.co.kr/rss/industry.xml", "IT·과학"),
-    ("연합뉴스 사회", "https://www.yna.co.kr/rss/society.xml", "사회"),
-    ("연합뉴스 지역", "https://www.yna.co.kr/rss/local.xml", "사회"),
-    ("연합뉴스 국제", "https://www.yna.co.kr/rss/international.xml", "국제"),
-    ("연합뉴스 문화", "https://www.yna.co.kr/rss/culture.xml", "생활·문화"),
-    ("연합뉴스 건강", "https://www.yna.co.kr/rss/health.xml", "생활·문화"),
-    ("연합뉴스 연예", "https://www.yna.co.kr/rss/entertainment.xml", "연예"),
-    ("연합뉴스 스포츠", "https://www.yna.co.kr/rss/sports.xml", "스포츠"),
+    ("뉴시스", "https://newsis.com/RSS/sokbo.xml", None),
+    ("한겨레", "https://www.hani.co.kr/rss/", None),
+    ("경향신문", "https://www.khan.co.kr/rss/rssdata/total_news.xml", None),
+    ("동아일보", "https://rss.donga.com/total.xml", None),
+    ("동아일보 스포츠", "https://rss.donga.com/sports.xml", "스포츠"),
+    ("조선일보", "https://www.chosun.com/arc/outboundfeeds/rss/?outputType=xml", None),
+    ("한국경제", "https://www.hankyung.com/feed/all-news", "경제"),
+    ("한국경제 IT", "https://www.hankyung.com/feed/it", "IT·과학"),
+    ("한국경제 연예", "https://www.hankyung.com/feed/entertainment", "연예"),
+    ("매일경제", "https://www.mk.co.kr/rss/30000001/", "경제"),
+    ("SBS 뉴스", "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=01", "정치"),
+    ("SBS 사회", "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=03", "사회"),
+    ("SBS 생활문화", "https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=07", "생활·문화"),
+    ("JTBC", "https://fs.jtbc.co.kr/RSS/newsflash.xml", None),
+    ("전자신문", "https://rss.etnews.com/Section901.xml", "IT·과학"),
+    ("ZDNet Korea", "https://feeds.feedburner.com/zdkorea", "IT·과학"),
     ("정책브리핑", "https://www.korea.kr/rss/policy.xml", "정치"),
 ]
 
@@ -163,16 +170,59 @@ def balance(issues: list[dict], count: int, categories: list[str] | None = None)
     return chosen
 
 
-def spread(items: list[dict], limit: int) -> list[dict]:
-    """보도 많은 순을 유지하면서 분야별로 번갈아 뽑아 limit개 (한 분야가 목록을 다 차지하지 않게)."""
+def _by_publisher(items: list[dict]) -> list[dict]:
+    """순서를 최대한 지키면서 언론사를 번갈아 섞는다 (한 매체 기사가 줄줄이 붙지 않게)."""
     by: dict[str, list[dict]] = {}
     for it in items:
-        by.setdefault(it.get("category") or "종합", []).append(it)
+        by.setdefault(it.get("publisher") or "", []).append(it)
     out: list[dict] = []
-    while len(out) < limit and any(by.values()):
+    while any(by.values()):
         for k in list(by):
             if by[k]:
                 out.append(by[k].pop(0))
-                if len(out) >= limit:
-                    break
     return out
+
+
+def spread(items: list[dict], limit: int, per_publisher: int = 0) -> list[dict]:
+    """보도 많은 순을 유지하면서 분야별·언론사별로 번갈아 뽑아 limit개.
+    per_publisher: 한 언론사 기사 최대 개수 (0이면 limit의 20%)."""
+    cap = per_publisher or max(10, limit // 5)
+    used: dict[str, int] = {}
+    by: dict[str, list[dict]] = {}
+    for it in items:
+        by.setdefault(it.get("category") or "종합", []).append(it)
+    by = {k: _by_publisher(v) for k, v in by.items()}
+    out: list[dict] = []
+    while len(out) < limit and any(by.values()):
+        for k in list(by):
+            while by[k]:
+                it = by[k].pop(0)
+                pub = it.get("publisher") or ""
+                if used.get(pub, 0) >= cap:
+                    continue
+                used[pub] = used.get(pub, 0) + 1
+                out.append(it)
+                break
+            if len(out) >= limit:
+                break
+    return out
+
+
+def vary_sources(issues: list[dict]) -> None:
+    """이슈마다 대표 기사(맨 앞)를 정할 때, 앞 이슈들에서 덜 쓴 언론사 기사를 앞으로 보낸다."""
+    used: dict[str, int] = {}
+    for iss in issues:
+        items = iss.get("items") or []
+        if not items:
+            continue
+        items.sort(key=lambda it: used.get(it.get("publisher", ""), 0))
+        pub = items[0].get("publisher", "")
+        used[pub] = used.get(pub, 0) + 1
+
+
+def publisher_mix(issues: list[dict]) -> dict[str, int]:
+    mix: dict[str, int] = {}
+    for iss in issues:
+        for it in (iss.get("items") or [])[:1]:
+            mix[it.get("publisher", "")] = mix.get(it.get("publisher", ""), 0) + 1
+    return mix
