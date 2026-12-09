@@ -90,7 +90,7 @@ def cover(spec: dict, handle: str, logo: str) -> Image.Image:
     D.center_text(d, cx, 310, "상식평가원", _f("black", 40), INK2)
     D.center_text(d, cx, 372, f"제 {spec.get('round', 1)}회", _f("bold", 54), NAVY)
     D.center_text(d, cx, 448, "상식 능력 평가", _f("black", 108), NAVY)
-    sub = str(spec.get("title") or "기초부터 심화까지")
+    sub = str(spec.get("title") or "일반상식 편")
     D.center_text(d, cx, 590, sub, _f("regular", 38), INK2)
     # 문항 정보표
     qs = spec.get("questions") or []
