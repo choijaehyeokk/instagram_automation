@@ -5,6 +5,7 @@ import importlib
 
 import pytest
 from PIL import Image
+from pathlib import Path
 
 from instagen.core.llm import extract_json
 from instagen.core.models import ImageAsset
@@ -583,3 +584,27 @@ def test_factual_tree_chart():
     assert F.steps_of(spec) == 3
     for k in range(4):
         assert F.render(spec, "@x", shown=k, p=0.5).size == (1080, 1350)
+
+
+def test_factual_icons(tmp_path, monkeypatch):
+    from instagen.concepts import factual as F
+    from instagen.core import images
+    from instagen.core.images import icons
+
+    def fake_dl(asset, d, name):
+        p = d / f"{name}.png"
+        Image.new("RGB", (320, 213), (200, 30, 30)).save(p)
+        asset.path = str(p)
+        return asset
+
+    monkeypatch.setattr(icons, "download", fake_dl)
+    path = icons.fetch("flag:kr", tmp_path)
+    assert path and Path(path).exists()
+    assert icons.fetch("flag:kr", tmp_path) == path          # 캐시
+    assert icons.fetch("없음", tmp_path) is None
+    spec = {"type": "table", "hook": "*테스트*", "items": [{"label": "한국", "value": 3, "icon": "flag:kr", "icon_path": path},
+                                                       {"label": "미국", "value": 2, "icon": "flag:us"}]}
+    for kw in ({}, {"hook_only": True}):
+        assert F.render(spec, "@x", **kw).size == (1080, 1350)
+    spec["type"] = "bars"
+    assert F.render(spec, "@x").size == (1080, 1350)

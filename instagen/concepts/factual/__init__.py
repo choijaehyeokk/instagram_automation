@@ -100,6 +100,58 @@ def _fmt(v, unit: str = "", like=None) -> str:
     return txt + (unit or "")
 
 
+# ---------- 아이콘 (얼굴·로고·국기·지역) ----------
+def _has_icons(items) -> bool:
+    return any(isinstance(it, dict) and (it.get("icon") or it.get("icon_path")) for it in items or [])
+
+
+@lru_cache(maxsize=256)
+def _icon_img(path: str, size: int) -> Image.Image | None:
+    from PIL import ImageOps
+
+    try:
+        im = Image.open(path)
+        im = ImageOps.exif_transpose(im).convert("RGBA")
+    except Exception:  # noqa: BLE001
+        return None
+    bg = Image.new("RGBA", im.size, (255, 255, 255, 255))   # 투명 로고는 흰 바탕
+    bg.alpha_composite(im)
+    im = bg.convert("RGB")
+    w, h = im.size
+    logo_like = im.getpixel((0, 0)) == (255, 255, 255) and im.getpixel((w - 1, h - 1)) == (255, 255, 255)
+    if logo_like:   # 로고: 잘리지 않게 여백을 두고 가운데
+        side = int(max(w, h) * 1.25)
+        canvas = Image.new("RGB", (side, side), "white")
+        canvas.paste(im, ((side - w) // 2, (side - h) // 2))
+        im = canvas
+    im = ImageOps.fit(im, (size, size), method=Image.Resampling.LANCZOS, centering=(0.5, 0.3))
+    mask = Image.new("L", (size * 4, size * 4), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+    mask = mask.resize((size, size), Image.Resampling.LANCZOS)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(im, (0, 0), mask)
+    return out
+
+
+def _icon(img, d, it: dict, cx: float, cy: float, r: float, ring: str = "white", idx: int = 0) -> bool:
+    """항목 아이콘을 원으로. 받은 이미지가 없으면 첫 글자 원. 아이콘 정보가 없으면 아무것도 안 그림."""
+    if not isinstance(it, dict) or not (it.get("icon") or it.get("icon_path")):
+        return False
+    r = int(r)
+    d.ellipse((cx - r - 4, cy - r - 4, cx + r + 4, cy + r + 4), fill=ring)
+    pic = _icon_img(str(it["icon_path"]), 2 * r) if it.get("icon_path") and Path(str(it["icon_path"])).exists() else None
+    if pic:
+        img.paste(pic, (int(cx - r), int(cy - r)), pic)
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=LINE, width=2)
+    else:
+        col = PALETTE[idx % len(PALETTE)]
+        d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=col)
+        ch = str(it.get("label", "?")).strip()[:1] or "?"
+        f = D.font(FONT, "black", int(r * 1.0))
+        D.center_text(d, cx, cy - f.size * 0.64, ch, f, "white")
+    return True
+
+
 # ---------- 보드 ----------
 def _table(img, d, spec, box, shown: int, p: float) -> None:
     items = list(spec.get("items") or [])[:20]
@@ -118,6 +170,7 @@ def _table(img, d, spec, box, shown: int, p: float) -> None:
     sf = D.font(FONT, "bold", int(min(30 if big else 24, rh * 0.26)))
     rf = D.font(FONT, "black", int(min(32 if big else 26, rh * 0.3)))
     unit = spec.get("unit", "")
+    icons = _has_icons(items)
     for c in range(cols):
         cx0 = x0 + c * (colw + 30)
         cx1 = cx0 + colw
@@ -154,11 +207,16 @@ def _table(img, d, spec, box, shown: int, p: float) -> None:
                 continue
             q = p if cur else 1.0
             label = str(it.get("label", ""))
-            lab_w = val_r - (cx0 + rank_w + 20) - vf.getlength(_fmt(it.get("value", ""), unit)) - 20
+            lx = cx0 + rank_w + 20
+            if icons:
+                ir = min(34, rh * 0.32)
+                _icon(img, d, it, lx + ir, y + rh / 2, ir, idx=i)
+                lx += 2 * ir + 16
+            lab_w = val_r - lx - vf.getlength(_fmt(it.get("value", ""), unit)) - 20
             ff = lf
             while ff.getlength(label) > lab_w and ff.size > 20:
                 ff = D.font(FONT, "black", ff.size - 2)
-            d.text((cx0 + rank_w + 20, y + rh / 2 - ff.size * 0.62), label, font=ff, fill=INK)
+            d.text((lx, y + rh / 2 - ff.size * 0.62), label, font=ff, fill=INK)
             v = it.get("value", "")
             vt = _fmt(_count(float(v), q), unit, like=v) if isinstance(v, (int, float)) else str(v)
             d.text((val_r - vf.getlength(vt), y + rh / 2 - vf.size * 0.62), vt, font=vf, fill=RED if hl else NAVY)
@@ -223,6 +281,10 @@ def _bars(img, d, spec, box, shown: int, p: float) -> None:
     vf = D.font(FONT, "black", int(min(54, rh * 0.42)))
     lab_w = max(lf.getlength(str(it.get("label", ""))) for it in items) + 26 if items else 200
     lab_w = min(lab_w, 330)
+    icons = _has_icons(items)
+    ir = min(32, rh * 0.3)
+    if icons:
+        lab_w += 2 * ir + 14
     unit = spec.get("unit", "")
     hl = int(spec.get("highlight", 0) or 0)
     val_w = max(vf.getlength(_fmt(v, unit, like=v)) for v in vals) + 24 if vals else 160
@@ -232,9 +294,12 @@ def _bars(img, d, spec, box, shown: int, p: float) -> None:
         y = top + i * rh
         lab = str(it.get("label", ""))
         ff = lf
-        while ff.getlength(lab) > lab_w - 26 and ff.size > 20:
+        room = lab_w - 26 - (2 * ir + 14 if icons else 0)
+        while ff.getlength(lab) > room and ff.size > 20:
             ff = D.font(FONT, "black", ff.size - 2)
         d.text((bar_x0 - 22 - ff.getlength(lab), y + rh / 2 - ff.size * 0.62), lab, font=ff, fill=INK)
+        if icons:
+            _icon(img, d, it, bar_x0 - 22 - ff.getlength(lab) - 12 - ir, y + rh / 2, ir, idx=i)
         bh = rh * 0.5
         by = y + (rh - bh) / 2
         d.rounded_rectangle((bar_x0, by, bar_x1, by + bh), radius=bh / 2, fill="#EEF1F5")
@@ -487,12 +552,15 @@ def _versus(img, d, spec, box, shown: int, p: float) -> None:
             D.center_text(d, cx, base + 34 + ff.size, str(it["sub"]), D.font(FONT, "bold", 28), SUB)
         d.rounded_rectangle((cx - bw / 2, top, cx + bw / 2, base), radius=40, fill="#EEF1F5")
         if i >= shown:
-            qf = D.font(FONT, "black", 120)
-            D.center_text(d, cx, (top + base) / 2 - 80, "?", qf, "#C3C9D3")
+            if not _icon(img, d, it, cx, (top + base) / 2, 80, ring=LINE, idx=i):
+                qf = D.font(FONT, "black", 120)
+                D.center_text(d, cx, (top + base) / 2 - 80, "?", qf, "#C3C9D3")
             continue
         q = p if i == shown - 1 else 1.0
         h = max(80, (base - top) * vals[i] / vmax * _ease(q))
         _vgrad_rounded(img, (cx - bw / 2, base - h, cx + bw / 2, base), cols[i][0], cols[i][1], 40)
+        if _has_icons(items):
+            _icon(img, d, it, cx, base - min(h, 220) / 2 if h < 220 else base - 110, min(70, max(34, h / 2 - 12)), idx=i)
         vt = _fmt(_count(vals[i], q), unit, like=it.get("value"))
         vf = D.font(FONT, "black", 76 if small else 92)
         while vf.getlength(vt) > half - 130 and vf.size > 40:
@@ -866,6 +934,11 @@ def _tree(img, d, spec, box, shown: int, p: float) -> None:
             d.rounded_rectangle(bx, radius=24, fill=D.mix(PAPER, "#FFFFFF", q), outline=D.mix("#FFFFFF", SKY, q), width=4)
             fg, sfg = INK, SUB
         lab, sub = str(n.get("label", "")), str(n.get("sub", ""))
+        if _has_icons([n]):
+            ir = min(bh * 0.32, bw * 0.16)
+            _icon(img, d, n, bx[0] + 14 + ir, cy + bh / 2, ir, idx=idx)
+            cx = cx + ir + 4
+            bw = bw - 2 * ir - 16
         lf = D.font(FONT, "black", int(min(46, bh * 0.34)))
         while lf.getlength(lab) > bw - 24 and lf.size > 18:
             lf = D.font(FONT, "black", lf.size - 2)
@@ -1056,6 +1129,16 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
             sf = D.font(FONT, "bold", 44)
             D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
             y += 40 + 44
+        hook_icons = [it for it in (spec.get("items") or spec.get("nodes") or []) if _has_icons([it])][:5]
+        hook_icons.sort(key=lambda it: str(it.get("label", "")))  # 순위 순서대로 보여주면 답이 드러나서 가나다순
+        if hook_icons:
+            r = 58
+            n_ic = len(hook_icons)
+            step_x = r * 2 - 14
+            sx = D.W / 2 - step_x * (n_ic - 1) / 2
+            for k, it in enumerate(hook_icons):
+                _icon(img, d, it, sx + k * step_x, y + 70 + r, r, idx=k)
+            y += 2 * r + 50
         kind = {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
                 "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개", "tree": "구조 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)
@@ -1112,6 +1195,31 @@ class FactualConcept(SpecConcept):
     chunk = 1  # 한 편씩 꼼꼼히 (3막 구성 + 자체 점검) — 편당 API 1회
     REEL_VER = "5"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
+
+    def post_from(self, pid: str, d: dict) -> Post:
+        post = super().post_from(pid, d)
+        if not self.sample:
+            self.attach_icons(post.extra.get("spec", {}))
+        return post
+
+    def attach_icons(self, spec: dict) -> None:
+        """항목·노드의 icon(flag:kr / wiki:이름) → 작은 이미지를 받아 icon_path에 적는다. 계정 폴더에 캐시."""
+        from instagen.core.images import icons
+
+        groups = [spec.get("items") or [], spec.get("nodes") or [],
+                  ((spec.get("act2") or {}).get("chart") or {}).get("items") or []]
+        groups += [t.get("items") or [] for t in spec.get("tiers") or []]
+        n = ok = 0
+        for group in groups:
+            for it in group:
+                if isinstance(it, dict) and it.get("icon") and not it.get("icon_path"):
+                    n += 1
+                    path = icons.fetch(str(it["icon"]), self.account.dir / "icon_cache")
+                    if path:
+                        it["icon_path"] = path
+                        ok += 1
+        if n:
+            self.log(f"아이콘 {ok}/{n}개 받음" + (" (못 찾은 건 첫 글자 원으로 표시)" if ok < n else ""))
 
     def prompt_vars(self, count: int, topic: str) -> dict:
         """최근 배치에서 쓴 이야기 형식 → 이번에는 다른 형식을 고르게."""

@@ -46,15 +46,16 @@ def search(query: str, limit: int = 8, min_width: int = 900) -> list[ImageAsset]
 
 
 @guard("Wikimedia", empty=lambda: None)
-def _commons_file(filename: str, min_width: int = 700) -> ImageAsset | None:
+def _commons_file(filename: str, min_width: int = 700, width: int = 1600, allow_svg: bool = False) -> ImageAsset | None:
     """Commons 파일 하나의 자유 라이선스 정보. Commons에 없거나(비자유 로컬 파일) 라이선스가 맞지 않으면 None."""
     r = requests.get(API, params={"action": "query", "format": "json", "titles": f"File:{filename}",
-                                  "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": 1600},
+                                  "prop": "imageinfo", "iiprop": "url|size|mime|extmetadata", "iiurlwidth": width},
                      headers={"User-Agent": UA}, timeout=20)
     r.raise_for_status()
     for page in ((r.json().get("query") or {}).get("pages") or {}).values():
         info = (page.get("imageinfo") or [{}])[0]
-        if info.get("mime") not in ("image/jpeg", "image/png") or info.get("width", 0) < min_width:
+        mimes = ("image/jpeg", "image/png") + (("image/svg+xml",) if allow_svg else ())
+        if info.get("mime") not in mimes or info.get("width", 0) < min_width:
             return None
         meta = info.get("extmetadata") or {}
         lic = (meta.get("LicenseShortName") or {}).get("value", "")
@@ -66,7 +67,7 @@ def _commons_file(filename: str, min_width: int = 700) -> ImageAsset | None:
     return None
 
 
-def entity_image(name: str, langs: tuple[str, ...] = ("ko", "en")) -> ImageAsset | None:
+def entity_image(name: str, langs: tuple[str, ...] = ("ko", "en"), icon: bool = False) -> ImageAsset | None:
     """인물·기관·장소 이름 → 위키백과 문서의 대표 사진 (Commons 자유 라이선스일 때만).
     예: '한국은행' → 한국은행 본관 사진, 정치인 이름 → 공식 활동 사진."""
     for lang in langs:
@@ -81,7 +82,7 @@ def entity_image(name: str, langs: tuple[str, ...] = ("ko", "en")) -> ImageAsset
             file = page.get("pageimage")
             if not file:
                 continue
-            asset = _commons_file(file)
+            asset = _commons_file(file, min_width=80, width=400, allow_svg=True) if icon else _commons_file(file)
             if asset:
                 asset.query = name
                 asset.title = f"{name} {asset.title}"
