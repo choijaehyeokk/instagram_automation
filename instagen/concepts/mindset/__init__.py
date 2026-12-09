@@ -34,42 +34,53 @@ class MindsetConcept(Concept):
         return self.account.dir / "history.json"
 
     # ---------- 자동 생성 ----------
-    def auto(self, per_type: int | None = None, types: list[str] | str | None = None, **_) -> list[Post]:
+    def auto(self, per_type: int | None = None, types: list[str] | str | None = None,
+             total: int | None = None, **_) -> list[Post]:
+        """total: 만들 후보 전체 개수 (Type들에 고르게 나눔). 없으면 Type당 per_type개."""
         o = self.account.options
         per_type = per_type or o.get("per_type", 3)
+        total = int(total or o.get("total") or 0)
         types = types if types is not None else o.get("types") or []
         if isinstance(types, str):
             types = [t.strip() for t in types.split(",") if t.strip()]
         chosen = [BY_KEY[k] for k in types if k in BY_KEY] or TYPES
+        from instagen.core.storage import today_kst
+
+        rnd = random.Random(f"{today_kst()}-{len(self._recent())}")  # 실패 후 다시 눌러도 같은 요청 → 저장된 응답 재사용
+        if total:
+            if total < len(chosen):  # Type보다 적게 만들면 그날그날 다른 Type을 고름
+                chosen = sorted(rnd.sample(chosen, total), key=lambda t: TYPES.index(t))
+            quota = {t.key: total // len(chosen) + (1 if i < total % len(chosen) else 0) for i, t in enumerate(chosen)}
+        else:
+            quota = {t.key: per_type for t in chosen}
+            total = per_type * len(chosen)
         if self.sample:
             posts, _ = load_posts(SAMPLES / "mindset_candidates.json")
+            posts = posts[:total]
         else:
             from instagen.core.llm import LLM
 
             recent = self._recent()
             blocks = []
-            from instagen.core.storage import today_kst
-
-            rnd = random.Random(f"{today_kst()}-{len(recent)}")  # 실패 후 다시 눌러도 같은 요청 → 저장된 응답 재사용
             for t in chosen:
                 pool = list(QUOTES.get(t.key, []))
                 rnd.shuffle(pool)
                 blocks.append(prompts.TYPE_BLOCK.format(
-                    key=t.key, name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords),
+                    k=quota[t.key], key=t.key, name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords),
                     form="split (반전형)" if t.layout == "split" else "quote (명언형) 또는 cinema (직격형)",
                     quotes="\n".join(f"- {q} — {a}" for q, a in pool[:3]) or "- (없음)"))
-            self.log(f"Type {len(chosen)}개 × 후보 {per_type}개를 한 번에 작성 중… (API 1회)")
+            self.log(f"후보 {total}개를 한 번에 작성 중… (Type {len(chosen)}개, API 1회)")
             data = LLM(light=True).json(
                 prompts.SYSTEM + self.copy_tone_hint(), prompts.USER_ALL.format(
-                    n=per_type, types="\n\n".join(blocks),
+                    n=total, types="\n\n".join(blocks),
                     recent="\n".join(f"- {r}" for r in recent[-80:]) or "- (없음)"),
                 max_tokens=32000)
             keys = [t.key for t in chosen]
             counts: dict[str, int] = {}
             posts = []
             for i, c in enumerate(data.get("candidates") or []):
-                key = c.get("type") if c.get("type") in keys else keys[i // max(1, per_type) % len(keys)]
-                if counts.get(key, 0) >= per_type:
+                key = c.get("type") if c.get("type") in keys else keys[i % len(keys)]
+                if counts.get(key, 0) >= quota[key] or len(posts) >= total:
                     continue
                 counts[key] = counts.get(key, 0) + 1
                 posts.append(self._post_from(f"{len(posts) + 1:02d}", c, key))

@@ -364,7 +364,7 @@ with st.sidebar:
             slides = st.slider("카드 장수 (표지 포함)", 1, 10, int(o.get("slides", 5)),
                                help="1장이면 이미지 한 장짜리 게시물")
             if acc.concept == "news":
-                o["count"] = st.number_input("자동생성 시 이슈 수", 1, 20, int(o.get("count", 10)))
+                st.caption("게시물 수는 ✨ 생성 탭에서 정해요.")
                 o["web_search"] = st.checkbox("웹 검색으로 사실 확인", bool(o.get("web_search", True)))
                 o["press_images"] = st.checkbox(
                     "언론사 기사 사진도 사용 (저작권 주의)", bool(o.get("press_images", False)),
@@ -372,7 +372,6 @@ with st.sidebar:
                          "게시 전 사용 허락을 확인해야 합니다.")
                 st.caption("자동생성은 실행한 날(KST) 발행된 기사만 가져옵니다.")
             else:
-                o["per_type"] = st.number_input("Type당 후보 수", 1, 10, int(o.get("per_type", 3)))
                 o["pick"] = st.number_input("하루 올릴 개수", 1, 20, int(o.get("pick", 5)))
                 o["types"] = st.multiselect("사용할 Type (비우면 전체)", [t.key for t in TYPES],
                                             default=[t for t in o.get("types", []) if t in BY_KEY],
@@ -609,8 +608,18 @@ with st.sidebar:
                              key=ck, on_change=_on_cats)
                     chosen = [c for c in ss[ck] if c != "전체"]
                     scope = "·".join(chosen) if chosen else "전체 분야"
-                    st.caption(f"오늘 발행된 기사 중 {scope}에서 이슈도가 높은 {acc.options.get('count', 10)}개를 골라 "
-                               f"이슈마다 카드뉴스 {acc.options.get('slides', 5)}장 세트를 만듭니다.")
+                    nck = f"news_n_{acc.id}"
+
+                    def _on_news_n(nck=nck):
+                        a = A.load(acc.id)
+                        a.options["count"] = int(ss[nck])
+                        a.save()
+
+                    news_n = st.number_input("만들 게시물(이슈) 수", 1, 20, int(acc.options.get("count", 10)), key=nck,
+                                             on_change=_on_news_n, help="바꾸면 바로 저장돼요. 이슈 1개 = API 1회.")
+                    st.caption(f"오늘 발행된 기사 중 {scope}에서 이슈도가 높은 {int(news_n)}개를 골라 "
+                               f"이슈마다 카드뉴스 {acc.options.get('slides', 5)}장 세트를 만듭니다 "
+                               f"(API {int(news_n) + 1}회).")
                     auto_label = "📰 오늘의 이슈 카드뉴스 자동생성"
                 else:
                     st.markdown("**🎬 문장 릴스 (검은 배경 + 한글 문장)**")
@@ -632,8 +641,18 @@ with st.sidebar:
                         run_job("문장 릴스 만드는 중…", reel_job)
                     st.divider()
                     st.markdown("**Type별 후보 자동생성**")
-                    st.caption("Type마다 후보를 만들고, 우측에서 마음에 드는 것을 골라 저장하세요.")
-                    auto_label = "🔥 Type별 후보 자동생성"
+                    tk = f"mind_total_{acc.id}"
+
+                    def _on_total(tk=tk):
+                        a = A.load(acc.id)
+                        a.options["total"] = int(ss[tk])
+                        a.save()
+
+                    n_total = st.number_input("만들 후보 수 (전체)", 1, 21, int(acc.options.get("total") or 6), key=tk,
+                                              on_change=_on_total, help="바꾸면 바로 저장돼요. 고른 Type에 고르게 나눠 만들어요.")
+                    st.caption(f"후보 {int(n_total)}개를 API 1회로 만들고, 우측에서 마음에 드는 것을 골라 저장하세요. "
+                               "많이 만들수록 비용이 늘어요.")
+                    auto_label = f"🔥 후보 {int(n_total)}개 자동생성"
                 if acc.concept == "news" and not sample:
                     unfinished = unfinished_news()
                     if unfinished:
@@ -652,7 +671,10 @@ with st.sidebar:
                     def job(log):
                         c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "auto"), sample=sample, log=log)
                         ss.batch = c.dir.name   # 쓴 만큼 바로 보이게
-                        c.auto()
+                        if acc.concept == "news":
+                            c.auto(count=int(ss.get(f"news_n_{acc.id}") or acc.options.get("count", 10)))
+                        else:
+                            c.auto(total=int(ss.get(f"mind_total_{acc.id}") or acc.options.get("total") or 6))
                         c.render()
                     run_job("자동생성 중…", job)
 

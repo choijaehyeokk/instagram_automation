@@ -57,7 +57,7 @@ USER = """Type: {name} ({label})
 최근에 이미 쓴 문장 (반복 금지):
 {recent}"""
 
-USER_ALL = """아래 Type마다 서로 다른 후보를 {n}개씩, 한 번에 모두 써주세요.
+USER_ALL = """아래 Type마다 적힌 개수만큼 서로 다른 후보를 써주세요 (전체 {n}개).
 각 후보에 "type" 필드로 Type 키를 꼭 적습니다. 모든 후보는 서로 다른 장면/상황을 다룹니다.
 
 {types}
@@ -67,7 +67,7 @@ USER_ALL = """아래 Type마다 서로 다른 후보를 {n}개씩, 한 번에 �
 
 JSON 형식: {{"candidates": [{{"type": "discipline", "form": "split", "headline": "...", ...}}]}}"""
 
-TYPE_BLOCK = """Type: {key} = {name} ({label})
+TYPE_BLOCK = """Type: {key} = {name} ({label}) — 후보 {k}개
 느낌: {mood} / 이미지 분위기: {keywords} / 추천 형식: {form}
 참고 명언 (1~2개는 그대로 써도 좋다):
 {quotes}"""

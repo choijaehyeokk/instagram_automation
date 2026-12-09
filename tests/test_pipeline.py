@@ -520,3 +520,36 @@ def test_llm_salvage_and_retry_cache(tmp_path):
     llm.job_done()
     assert llm._cache_get(key) is None           # 성공하면 지워서 다음엔 새로 작성
     llm.set_cache_dir(None)
+
+
+def test_spec_count_topup(A, monkeypatch):
+    """10개를 요청했는데 API가 적게 주면 남은 개수만 다시 요청해서 정확히 10개를 만든다."""
+    from instagen.concepts import concept_for
+    from instagen.concepts.spec_base import SpecConcept
+
+    acc = A.first_of("factual")
+    c = concept_for(acc)
+    asked, k = [], [0]
+
+    def fake(self, user, web_search):
+        n = int(user.split("데이터 릴스 ")[1].split("개")[0])
+        asked.append(n)
+        out = []
+        for _ in range(min(n, 3)):  # 한 번에 최대 3개만 줌
+            k[0] += 1
+            words = ["커피", "자동차", "출산율", "아파트", "반도체", "여행", "라면", "야구", "전기요금", "고양이", "우주", "치킨", "독서"]
+            out.append({"title": f"{words[k[0] % len(words)]} 통계 {chr(65 + k[0])}", "caption": "c", "spec": {"type": "bars", "items": []}})
+        return out
+
+    monkeypatch.setattr(SpecConcept, "_llm_posts", fake)
+    posts = c.auto(count=10)
+    assert len(posts) == 10 and max(asked) <= c.chunk and len(asked) <= 5
+
+
+def test_mindset_total(A, fake):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("mindset")
+    c = concept_for(acc)
+    posts = c.auto(total=2)
+    assert len(posts) == 2

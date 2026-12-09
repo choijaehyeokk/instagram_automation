@@ -775,6 +775,7 @@ class FactualConcept(SpecConcept):
     description = "한국·세계 데이터 릴스 (훅 → 맞혀보기 → 표·차트 공개, 출처 필수)"
     sample_file = "factual.json"
     web_search = True
+    chunk = 4  # 캡션이 길어서 API 1회에 4개씩
     REEL_VER = "5"
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 

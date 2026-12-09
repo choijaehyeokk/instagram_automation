@@ -252,6 +252,7 @@ class QuizConcept(SpecConcept):
     sample_file = "quiz.json"
     REEL_VER = "3"
     light = True
+    chunk = 3  # 편마다 여러 문항이라 API 1회에 3편씩
     SYSTEM, USER, MANUAL_USER = prompts.SYSTEM, prompts.USER, prompts.MANUAL_USER
 
     def dedupe_keys(self, post: dict) -> list[str]:
