@@ -29,7 +29,7 @@ BAR = "#CFE3F7"
 PAPER = "#F6F7F9"
 FONT = "pretendard"
 TYPES = {"table": "순위표 TOP N", "tier": "티어표 S~E", "bars": "가로 막대", "column": "세로 막대",
-         "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명", "map": "시도 지도"}
+         "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명", "map": "시도 지도", "tree": "구조도"}
 STORIES = {"myth": "상식 깨기", "countdown": "순위 카운트다운", "timeline": "변화 타임라인", "map": "지도",
            "scale": "체감 환산", "versus": "대결", "classic": "기본"}
 TIER_COLORS = {"S": "#1677FF", "A": "#1FA2F5", "B": "#22C3E6", "C": "#2DD4BF", "D": "#7DD3C8", "E": "#A9B8CC"}
@@ -693,6 +693,8 @@ def steps_of(spec: dict) -> int:
         return len([t for t in spec.get("tiers") or [] if t.get("items")])
     if kind == "versus":
         return min(2, len(spec.get("items") or []))
+    if kind == "tree":
+        return len([n for n in spec.get("nodes") or [] if n.get("label")][:14])
     return len(spec.get("items") or [])
 
 
@@ -760,6 +762,121 @@ def _map(img, d, spec, box, shown: int, p: float) -> None:
     d.text((lx + 40, ly1 - 24), _fmt(lo, unit, like=lo), font=lf, fill=SUB)
     d.text((lx - 4, ly0 - 40), "높음", font=lf, fill=NAVY)
     d.text((lx - 4, ly1 + 10), "낮음", font=lf, fill=SUB)
+
+
+# ---------- 구조도 (지배구조·관계도) ----------
+def _tree_levels(nodes: list[dict]) -> list[list[dict]]:
+    ids = {str(n.get("id")): n for n in nodes}
+    depth: dict[str, int] = {}
+
+    def dep(n, seen=()):
+        k = str(n.get("id"))
+        if k in depth:
+            return depth[k]
+        par = ids.get(str(n.get("parent", "")))
+        depth[k] = 0 if par is None or k in seen else dep(par, seen + (k,)) + 1
+        return depth[k]
+
+    for n in nodes:
+        dep(n)
+    levels: list[list[dict]] = []
+    for n in nodes:
+        d = min(depth[str(n.get("id"))], 3)
+        while len(levels) <= d:
+            levels.append([])
+        levels[d].append(n)
+    return levels
+
+
+def _tree(img, d, spec, box, shown: int, p: float) -> None:
+    """구조도: 맨 위(정점) → 아래로 노드가 하나씩 나타나고 연결선이 그려진다. 선 위에 지분율·관계."""
+    nodes = [n for n in (spec.get("nodes") or []) if n.get("label")][:14]
+    if not nodes:
+        return _bars(img, d, spec, box, shown, p)
+    order = [str(n.get("id")) for n in nodes]
+    levels = _tree_levels(nodes)
+    x0, y0, x1, y1 = box
+    L = len(levels)
+    row_h = (y1 - y0) / max(1, L)
+    bh = min(150, row_h * 0.52)
+    pos: dict[str, tuple[float, float, float]] = {}
+    for li, lv in enumerate(levels):
+        # 부모 위치 순으로 정렬해서 선이 꼬이지 않게
+        lv.sort(key=lambda n: pos.get(str(n.get("parent", "")), (0, 0, 0))[0])
+        k = len(lv)
+        gap = 18
+        bw = min(330, (x1 - x0 - gap * (k - 1)) / k)
+        tot = bw * k + gap * (k - 1)
+        sx = x0 + (x1 - x0 - tot) / 2
+        cy = y0 + row_h * li + (row_h - bh) / 2
+        for i, n in enumerate(lv):
+            pos[str(n.get("id"))] = (sx + i * (bw + gap) + bw / 2, cy, bw)
+    ef = D.font(FONT, "black", int(min(32, bh * 0.26)))
+    # 연결선 먼저
+    for n in nodes:
+        k, par = str(n.get("id")), str(n.get("parent", ""))
+        if par not in pos or k not in pos:
+            continue
+        idx = order.index(k)
+        if idx >= shown:
+            continue
+        q = _ease(p) if idx == shown - 1 else 1.0
+        (px, py, _), (cx, cy, _) = pos[par], pos[k]
+        a, mid_y, b = (px, py + bh), py + bh + (cy - py - bh) / 2, (cx, cy)
+        pts = [a, (px, mid_y), (cx, mid_y), b]
+        seg = [(pts[0][0], pts[0][1])]
+        total_len = sum(abs(pts[i + 1][0] - pts[i][0]) + abs(pts[i + 1][1] - pts[i][1]) for i in range(3))
+        left = total_len * q
+        for i in range(3):
+            (ax, ay), (bx2, by2) = pts[i], pts[i + 1]
+            ln = abs(bx2 - ax) + abs(by2 - ay)
+            if left <= 0:
+                break
+            f = min(1.0, left / ln) if ln else 1.0
+            seg.append((ax + (bx2 - ax) * f, ay + (by2 - ay) * f))
+            left -= ln
+        d.line(seg, fill=D.mix(SKY, NAVY, 0.25), width=6, joint="curve")
+        edge = str(n.get("edge", "")).strip()
+        if edge and q > 0.85:
+            w = ef.getlength(edge) + 26
+            ex, ey = cx, mid_y + (cy - mid_y) / 2
+            d.rounded_rectangle((ex - w / 2, ey - ef.size * 0.75, ex + w / 2, ey + ef.size * 0.75), radius=14, fill="white",
+                                outline=SKY, width=3)
+            D.center_text(d, ex, ey - ef.size * 0.64, edge, ef, RED)
+    # 노드
+    hl = {str(x) for x in (spec.get("highlight_ids") or [])}
+    for n in nodes:
+        k = str(n.get("id"))
+        idx = order.index(k)
+        cx, cy, bw = pos[k]
+        bx = (cx - bw / 2, cy, cx + bw / 2, cy + bh)
+        if idx >= shown:
+            d.rounded_rectangle(bx, radius=24, outline="#DCE2EA", width=3, fill="#F4F6F9")
+            qf = D.font(FONT, "black", int(bh * 0.34))
+            D.center_text(d, cx, cy + bh / 2 - qf.size * 0.64, "?", qf, "#C3C9D3")
+            continue
+        q = _ease(p) if idx == shown - 1 else 1.0
+        top = levels[0] and k == str(levels[0][0].get("id"))
+        if top or k in hl:
+            D.shadow(img, bx, radius=24, alpha=int(40 * q))
+            D.paste_gradient_rounded(img, bx, RED, MINT, 24)
+            fg, sfg = "white", "#E8F4FF"
+        else:
+            D.shadow(img, bx, radius=24, alpha=int(25 * q))
+            d.rounded_rectangle(bx, radius=24, fill=D.mix(PAPER, "#FFFFFF", q), outline=D.mix("#FFFFFF", SKY, q), width=4)
+            fg, sfg = INK, SUB
+        lab, sub = str(n.get("label", "")), str(n.get("sub", ""))
+        lf = D.font(FONT, "black", int(min(46, bh * 0.34)))
+        while lf.getlength(lab) > bw - 24 and lf.size > 18:
+            lf = D.font(FONT, "black", lf.size - 2)
+        sf = D.font(FONT, "bold", int(min(28, bh * 0.2)))
+        while sub and sf.getlength(sub) > bw - 20 and sf.size > 14:
+            sf = D.font(FONT, "bold", sf.size - 2)
+        if sub:
+            D.center_text(d, cx, cy + bh / 2 - lf.size * 0.95, lab, lf, fg)
+            D.center_text(d, cx, cy + bh / 2 + 6, sub, sf, sfg)
+        else:
+            D.center_text(d, cx, cy + bh / 2 - lf.size * 0.64, lab, lf, fg)
 
 
 # ---------- 이야기 장면 (상식 깨기 · 2막 해설 · 체감 환산 · 한 줄 정리) ----------
@@ -907,7 +1024,7 @@ def render_takeaway(spec: dict, handle: str, logo: str = "") -> Image.Image:
 
 
 CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "line": _line,
-          "donut": _donut, "versus": _versus, "picto": _picto, "map": _map}
+          "donut": _donut, "versus": _versus, "picto": _picto, "map": _map, "tree": _tree}
 
 
 FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대로, 릴스는 세이프존 안에 붙임)
@@ -940,7 +1057,7 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
             D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
             y += 40 + 44
         kind = {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
-                "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
+                "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개", "tree": "구조 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)
         w = pf.getlength(kind) + 90
         D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), RED, MINT, 40)
@@ -1009,7 +1126,15 @@ class FactualConcept(SpecConcept):
         for p in self.load() if self.posts_path.exists() else []:
             seen.append(p.extra.get("spec", {}).get("story", ""))
         seen = [x for x in seen if x][-4:]
-        return {"recent_story": ", ".join(STORIES.get(x, x) for x in seen) or "(없음)"}
+        cats: list[str] = []
+        for b in self.account.batches()[:10]:
+            try:
+                cats += [p["extra"]["spec"].get("category", "") for p in load_json(b / "posts.json")["posts"]]
+            except Exception:  # noqa: BLE001
+                continue
+        cats = list(dict.fromkeys(c for c in cats if c))[:8]
+        return {"recent_story": ", ".join(STORIES.get(x, x) for x in seen) or "(없음)",
+                "recent_cat": ", ".join(cats) or "(없음)"}
 
     def card_paths(self, post: Post) -> list[Path]:
         """[완성 화면 4:5 = 피드 게시물, 릴스 커버(훅 화면) 4:5]"""
@@ -1051,6 +1176,8 @@ def _timing(spec: dict) -> tuple[bool, float, float]:
     step = LINE_STEP_SEC if kind in ("line", "versus", "donut", "picto") else STEP_SEC
     if kind == "map":
         step = 0.32
+    if kind == "tree":
+        step = 0.7
     story = _has_story(spec)
     extra = ((MYTH_SEC if spec.get("myth") else 0) + (ACT2_SEC if spec.get("act2") else 0)
              + (SCALE_SEC if spec.get("scale") else 0) + (TAKE_SEC if spec.get("takeaway") else 0))

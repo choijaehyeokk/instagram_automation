@@ -573,3 +573,13 @@ def test_factual_story_scenes():
         assert abs(F.duration(spec) - sum(s for s, _ in sc)) < 1e-6
         for _, fn in sc:
             assert fn(0.5).size == (1080, 1920)
+
+
+def test_factual_tree_chart():
+    from instagen.concepts import factual as F
+
+    spec = {"type": "tree", "hook": "구조", "nodes": [{"id": "a", "label": "A"}, {"id": "b", "label": "B", "parent": "a", "edge": "20%"},
+                                                     {"id": "c", "label": "C", "parent": "b", "edge": "5%"}]}
+    assert F.steps_of(spec) == 3
+    for k in range(4):
+        assert F.render(spec, "@x", shown=k, p=0.5).size == (1080, 1350)

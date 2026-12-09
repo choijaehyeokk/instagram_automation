@@ -270,7 +270,7 @@ def spec_generate(acc) -> None:
         start = int(A.load(acc.id).options.get("round_start", 1))
         st.caption(f"제 {start}회부터 제 {start + int(n) - 1}회까지 {int(n)}편, 편마다 {int(q_n)}문항 (설정의 회차 시작 번호 기준).")
     topic = c2.text_input("주제·분야 (선택)", key=f"spec_topic_{acc.id}",
-                          placeholder={"factual": "예: 한국 vs 세계 커피 소비량", "quiz": "예: 역사·과학 위주",
+                          placeholder={"factual": "비우면 AI가 장르를 골라요. 예: 세계 국방력 순위, 배달앱 평점, 지금 폼 좋은 축구선수", "quiz": "예: 역사·과학 위주",
                                        "timeattack": "예: 도형 방정식만"}[acc.concept])
     st.caption({"factual": "공식 통계를 웹 검색으로 확인해 데이터 릴스를 만듭니다: 훅 헤드라인 → 순위·티어·막대가 하나씩 "
                            "공개 → 완성 표 (출처 필수). 마지막 화면은 PNG로도 저장돼요.",
