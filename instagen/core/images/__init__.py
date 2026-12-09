@@ -43,13 +43,62 @@ def guard(name: str, empty=None):
     return deco
 
 
+_HOST_BLOCK: dict[str, float] = {}   # 429를 낸 사진 서버 → 다시 시도할 시각
+_LAST_HIT: dict[str, float] = {}
+
+
+class DownloadBlocked(RuntimeError):
+    pass
+
+
+def _wikimedia_thumb(url: str, width: int = 1280) -> str:
+    """upload.wikimedia.org 원본 주소 → 썸네일 주소. 원본은 요청 제한(429)이 훨씬 빡빡하고 용량도 크다."""
+    import re as _re
+
+    m = _re.match(r"(https://upload\.wikimedia\.org/wikipedia/[^/]+)/([0-9a-f])/([0-9a-f]{2})/([^/?]+)$", url.split("?")[0])
+    if not m or url.lower().endswith((".svg", ".tif", ".tiff")):
+        return url
+    base, a, ab, name = m.groups()
+    return f"{base}/thumb/{a}/{ab}/{name}/{width}px-{name}"
+
+
 def download(asset: ImageAsset, dest_dir: Path, name: str) -> ImageAsset:
-    """asset.url을 dest_dir/name.<ext>로 내려받고 path를 채운다."""
+    """asset.url을 dest_dir/name.<ext>로 내려받고 path를 채운다.
+    - 위키미디어 원본은 썸네일(1280px)로 받는다.
+    - 같은 서버에는 0.5초 간격으로만 요청하고, 429(요청 과다)가 나면 한 번 기다렸다 다시 시도.
+      그래도 막히면 그 서버는 10분 동안 건너뛴다 (오류를 줄줄이 찍지 않게)."""
+    from urllib.parse import urlparse
+
     dest_dir.mkdir(parents=True, exist_ok=True)
-    ext = ".png" if asset.url.lower().split("?")[0].endswith(".png") else ".jpg"
+    url = _wikimedia_thumb(asset.url)
+    host = urlparse(url).netloc
+    if _HOST_BLOCK.get(host, 0) > time.time():
+        raise DownloadBlocked(f"{host} 사진 서버가 잠시 막혀 건너뜁니다")
+    ext = ".png" if url.lower().split("?")[0].endswith(".png") else ".jpg"
     path = dest_dir / f"{name}{ext}"
-    r = requests.get(asset.url, headers={"User-Agent": UA}, timeout=30)
-    r.raise_for_status()
+    retried_429 = False
+    for _ in range(3):
+        wait = 0.5 - (time.time() - _LAST_HIT.get(host, 0))
+        if wait > 0:
+            time.sleep(wait)
+        _LAST_HIT[host] = time.time()
+        r = requests.get(url, headers={"User-Agent": UA}, timeout=30)
+        if r.status_code == 429:
+            if not retried_429:
+                retried_429 = True
+                try:
+                    delay = min(8.0, float(r.headers.get("Retry-After", 3)))
+                except ValueError:
+                    delay = 3.0
+                time.sleep(delay)
+                continue
+            _HOST_BLOCK[host] = time.time() + BLOCK_SEC
+            raise DownloadBlocked(f"{host} 사진 서버가 요청이 많다고 막았어요 (429). 10분 동안 다른 사진 소스를 씁니다")
+        if r.status_code >= 400 and url != asset.url:  # 원본보다 큰 썸네일 요청 등 → 원본 주소로 한 번 더
+            url = asset.url
+            continue
+        r.raise_for_status()
+        break
     path.write_bytes(r.content)
     asset.path = str(path)
     return asset

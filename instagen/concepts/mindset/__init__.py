@@ -11,7 +11,7 @@ from instagen.concepts.mindset import prompts
 from instagen.concepts.mindset.quotes import QUOTES
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES
 from instagen.config import ROOT, settings
-from instagen.core.images import download, fingerprint, openverse, stock, wikimedia
+from instagen.core.images import DownloadBlocked, download, fingerprint, openverse, stock, wikimedia
 from instagen.core.images.local import pick_from_pool
 from instagen.core.models import ImageAsset, Post, load_json, load_posts, save_json
 from instagen.core.template import StyleSpec
@@ -261,6 +261,8 @@ class MindsetConcept(Concept):
         """글귀 검색어 → 짧게 줄인 검색어 → Type 키워드 → 분위기 기본 검색어 순서로, 모든 무료 사진 소스를 돌며 찾는다.
         다 막히면 예전에 받아둔 사진 보관함에서 고른다."""
         used = self._used()
+        if not hasattr(self, "_warned"):
+            self._warned: set[str] = set()
         search = {"pexels": stock.pexels, "pixabay": stock.pixabay, "unsplash": stock.unsplash,
                   "openverse": openverse.search, "wikimedia": wikimedia.search}
         for q in self._queries(post, query):
@@ -274,8 +276,13 @@ class MindsetConcept(Concept):
                     cand = found[(salt + k) % len(found)]
                     try:
                         got = download(cand, self.dir / "images", name)
+                    except DownloadBlocked as e:
+                        if str(e) not in self._warned:
+                            self._warned.add(str(e))
+                            self.log(f"사진 다운로드 건너뜀: {e}")
+                        continue
                     except Exception as e:  # noqa: BLE001
-                        self.log(f"다운로드 실패: {e}")
+                        self.log(f"다운로드 실패: {str(e)[:80]}")
                         continue
                     self._mark_used(got)
                     self._keep_in_library(got)
