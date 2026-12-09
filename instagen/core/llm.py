@@ -17,11 +17,28 @@ class LLMError(RuntimeError):
 
 
 # ---------- 응답 캐시 ----------
-# 돈을 내고 받은 응답은 바로 지금 작업 중인 배치 폴더(.llm_cache)에 남긴다.
-# 작업이 중간에 끊겨 같은 배치를 '이어서 만들기'로 다시 돌리면, 같은 요청은 API를 다시 부르지 않는다.
-# (새로 생성하면 새 배치라 캐시가 비어 있음 → 새 결과가 나온다.)
+# 돈을 내고 받은 응답은 계정 폴더(.llm_cache)에 바로 남긴다.
+# 작업이 실패하면 남겨 두었다가, 같은 버튼을 다시 누르면 같은 요청은 API를 부르지 않고 저장된 응답을 쓴다 (재과금 없음).
+# 작업이 끝까지 성공하면 그 작업에서 쓴 응답은 지운다 → 다음에 누르면 새 결과가 나온다.
 CACHE_TTL = 3 * 24 * 3600
 _CACHE_ROOT: list[Path | None] = [None]
+_JOB_KEYS: list[str] = []
+
+
+def job_start() -> None:
+    """작업 시작: 이번 작업에서 쓰는 캐시 키 기록을 새로 시작."""
+    _JOB_KEYS.clear()
+
+
+def job_done() -> None:
+    """작업 성공: 이번 작업에서 쓴 응답 캐시는 지운다 (다시 누르면 새로 작성)."""
+    for k in _JOB_KEYS:
+        for suffix in (".json", ".raw.txt"):
+            try:
+                (_cache_dir() / f"{k}{suffix}").unlink(missing_ok=True)
+            except OSError:
+                pass
+    _JOB_KEYS.clear()
 
 
 def set_cache_dir(path: Path | None) -> None:
@@ -79,6 +96,7 @@ class LLM:
         """프롬프트를 보내고 응답 마지막 텍스트의 JSON을 파싱해 돌려준다. 같은 요청은 캐시에서 (과금 없음)."""
         key = _cache_key(self.model, self.effort, system, user, web_search, max_web_searches)
         hit = _cache_get(key) if _CACHE_ROOT[0] else None
+        _JOB_KEYS.append(key)
         if hit is not None:
             return hit
         tools = []
@@ -127,7 +145,14 @@ class LLM:
                     (_cache_dir() / f"{key}.raw.txt").write_text(raw, encoding="utf-8")  # 파싱 실패해도 응답은 남김
                 except OSError:
                     pass
-            data = extract_json(raw)
+            try:
+                data = extract_json(raw)
+            except LLMError:
+                data = salvage_json(raw) if resp.stop_reason == "max_tokens" else None
+                if data is None:
+                    if resp.stop_reason == "max_tokens":
+                        raise LLMError("응답이 너무 길어 중간에 잘렸어요 (max_tokens). 개수를 줄여 다시 실행하세요.") from None
+                    raise
             if _CACHE_ROOT[0]:
                 _cache_put(key, data)
             return data
@@ -136,6 +161,23 @@ class LLM:
 
 def _has_json(s: str) -> bool:
     return "{" in s or "[" in s
+
+
+def salvage_json(text: str) -> Any:
+    """중간에 잘린 응답에서 완성된 목록 항목만 건진다. 예) {"candidates": [{…}, {…}, {…잘림 → 앞의 2개."""
+    m = re.search(r'"(\w+)"\s*:\s*\[', text)
+    if not m:
+        return None
+    dec, i, items = json.JSONDecoder(), m.end(), []
+    while True:
+        while i < len(text) and text[i] in " \n\r\t,":
+            i += 1
+        try:
+            obj, i = dec.raw_decode(text, i)
+        except json.JSONDecodeError:
+            break
+        items.append(obj)
+    return {m.group(1): items} if items else None
 
 
 def extract_json(text: str) -> Any:

@@ -504,3 +504,19 @@ def test_factual_curiosity_cover():
     a = render(spec, "@x", hook_only=True)
     b = render(spec, "@x", hook_only=True, curiosity=True)
     assert a.size == b.size == (1080, 1350) and a.tobytes() != b.tobytes()
+
+
+def test_llm_salvage_and_retry_cache(tmp_path):
+    from instagen.core import llm
+
+    cut = '{"candidates": [{"headline": "a"}, {"headline": "b"}, {"headline": "c", "cap'
+    assert llm.salvage_json(cut) == {"candidates": [{"headline": "a"}, {"headline": "b"}]}
+    llm.set_cache_dir(tmp_path)
+    llm.job_start()
+    key = llm._cache_key("m", "x")
+    llm._cache_put(key, {"ok": 1})
+    llm._JOB_KEYS.append(key)
+    assert llm._cache_get(key) == {"ok": 1}      # 실패한 작업의 응답은 남아 있어 재시도 때 재사용
+    llm.job_done()
+    assert llm._cache_get(key) is None           # 성공하면 지워서 다음엔 새로 작성
+    llm.set_cache_dir(None)

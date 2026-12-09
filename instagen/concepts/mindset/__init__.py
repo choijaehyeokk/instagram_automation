@@ -48,9 +48,12 @@ class MindsetConcept(Concept):
 
             recent = self._recent()
             blocks = []
+            from instagen.core.storage import today_kst
+
+            rnd = random.Random(f"{today_kst()}-{len(recent)}")  # 실패 후 다시 눌러도 같은 요청 → 저장된 응답 재사용
             for t in chosen:
                 pool = list(QUOTES.get(t.key, []))
-                random.shuffle(pool)
+                rnd.shuffle(pool)
                 blocks.append(prompts.TYPE_BLOCK.format(
                     key=t.key, name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords),
                     form="split (반전형)" if t.layout == "split" else "quote (명언형) 또는 cinema (직격형)",
@@ -60,7 +63,7 @@ class MindsetConcept(Concept):
                 prompts.SYSTEM + self.copy_tone_hint(), prompts.USER_ALL.format(
                     n=per_type, types="\n\n".join(blocks),
                     recent="\n".join(f"- {r}" for r in recent[-80:]) or "- (없음)"),
-                max_tokens=16000)
+                max_tokens=32000)
             keys = [t.key for t in chosen]
             counts: dict[str, int] = {}
             posts = []

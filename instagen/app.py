@@ -135,19 +135,25 @@ def run_job(label: str, fn) -> None:
     """생성 작업 실행 + 진행 로그 표시."""
     st.caption("⏳ 작업 중에는 다른 버튼·탭을 누르거나 새로고침하지 마세요. 화면을 건드리면 작업이 멈춰요 "
                "(뉴스 자동생성은 쓴 만큼 저장돼서 '이어서 만들기'로 이어갈 수 있어요).")
+    from instagen.core import llm as _llm
+
+    _llm.job_start()
     with st.status(label, expanded=True) as status:
         try:
             fn(status.write)
+            _llm.job_done()
             status.update(label="완료", state="complete")
         except (LLMError, RuntimeError, NotImplementedError) as e:
-            status.update(label="실패", state="error")
+            status.update(label=f"실패: {str(e).splitlines()[0][:80]}", state="error")
             st.error(str(e))
+            st.info("이미 받은 AI 응답은 저장해 뒀어요. 같은 버튼을 다시 누르면 API를 다시 부르지 않고 이어서 만들어요.")
             return
         except Exception as e:  # noqa: BLE001  예상 못 한 오류도 화면에 남긴다 (조용히 처음 화면으로 돌아가지 않게)
             import traceback
 
-            status.update(label="실패", state="error")
+            status.update(label=f"실패: {type(e).__name__}", state="error")
             st.error(f"예상하지 못한 오류: {type(e).__name__}: {e}")
+            st.info("이미 받은 AI 응답은 저장해 뒀어요. 같은 버튼을 다시 누르면 API를 다시 부르지 않고 이어서 만들어요.")
             with st.expander("자세한 오류 내용"):
                 st.code(traceback.format_exc())
             return
