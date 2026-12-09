@@ -608,3 +608,19 @@ def test_factual_icons(tmp_path, monkeypatch):
         assert F.render(spec, "@x", **kw).size == (1080, 1350)
     spec["type"] = "bars"
     assert F.render(spec, "@x").size == (1080, 1350)
+
+
+def test_mindset_reel_pick_lines():
+    from instagen.concepts.mindset import pick_lines
+
+    data = {"candidates": [
+        {"line": "핑계는 많았다.\n결과는 없었다.", "impact": 5, "clear": 5, "cringe": 1},
+        {"line": "한계를 부숴라.", "impact": 5, "clear": 5, "cringe": 1},          # 금지어
+        {"line": "별이 되기 위해\n어둠을 견뎌라.", "impact": 4, "clear": 3, "cringe": 2},  # 금지어(별이)
+        {"line": "멈춤이 곧 후퇴다.", "impact": 3, "clear": 2, "cringe": 2},       # 이해 어려움
+        {"line": "기분은 사정이고,\n할 일은 의무다.", "impact": 5, "clear": 5, "cringe": 1},
+        {"line": "지금 편한 거,\n나중에 다 갚는다.", "impact": 4, "clear": 5, "cringe": 1},
+    ]}
+    out = pick_lines(data, 2)
+    assert out == ["핑계는 많았다.\n결과는 없었다.", "기분은 사정이고,\n할 일은 의무다."]   # 점수순으로 고르되 원래 순서 유지
+    assert pick_lines({"lines": ["힘내자", "할 일은 의무다"]}, 5) == ["할 일은 의무다"]

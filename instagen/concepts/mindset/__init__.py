@@ -25,6 +25,36 @@ FALLBACK_QUERIES = (
 POOL = ROOT / "assets" / "mindset"
 
 
+# 오그라들거나(허세·감성) 뜻이 흐린 문장을 거르는 금지어
+CRINGE_WORDS = ("전사", "짐승", "괴물", "1등", "왕좌", "승리자", "지옥", "피땀", "압도", "증명하라", "증명해라", "한계를 부",
+                "별이", "별처럼", "빛나", "꽃", "눈물", "그리움", "힘내", "할 수 있어", "넌 특별", "레벨이", "미친 듯")
+
+
+def is_clean(text: str) -> bool:
+    t = text.replace("\n", " ")
+    return not any(w in t for w in CRINGE_WORDS)
+
+
+def pick_lines(data: dict, n: int) -> list[str]:
+    """릴스 문장 후보 → 금지어·자체 채점(임팩트·이해·오글)으로 걸러 좋은 순으로 n개. 원래 순서(흐름)는 유지."""
+    cands = data.get("candidates")
+    if not cands:  # 예전 형식 {"lines": [...]}
+        return [str(x).strip() for x in data.get("lines", []) if str(x).strip() and is_clean(str(x))]
+    scored = []
+    for i, c in enumerate(cands):
+        if isinstance(c, str):
+            c = {"line": c}
+        line = str(c.get("line", "")).strip()
+        if not line or not is_clean(line) or max(len(x) for x in line.split("\n")) > 20:
+            continue
+        imp, clr, cri = (float(c.get(k, d) or d) for k, d in (("impact", 3), ("clear", 3), ("cringe", 3)))
+        if cri >= 4 or clr <= 2:
+            continue
+        scored.append((imp + clr - cri, i, line))
+    best = sorted(scored, key=lambda x: -x[0])[:n]
+    return [line for _, _, line in sorted(best, key=lambda x: x[1])]
+
+
 class MindsetConcept(Concept):
     name = "mindset"
     description = "자기계발/마인드셋 계정: Type별 후보 생성 → 하루 5개 선택 → 흑백 카드"
@@ -82,6 +112,9 @@ class MindsetConcept(Concept):
                 key = c.get("type") if c.get("type") in keys else keys[i % len(keys)]
                 if counts.get(key, 0) >= quota[key] or len(posts) >= total:
                     continue
+                if not is_clean(str(c.get("headline", ""))):
+                    self.log(f"오그라드는 표현이 있어 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
+                    continue
                 counts[key] = counts.get(key, 0) + 1
                 posts.append(self._post_from(f"{len(posts) + 1:02d}", c, key))
             posts = self.drop_similar(posts, recent)
@@ -99,9 +132,10 @@ class MindsetConcept(Concept):
             from instagen.core.llm import LLM
 
             self.log(f"문장 {n}개 작성 중…")
+            self.log(f"문장 후보 {n + 6}개를 쓰고 그중 좋은 {n}개만 고르는 중… (API 1회)")
             data = LLM(light=True).json(prompts.REEL_SYSTEM, prompts.REEL_USER.format(
                 n=n, theme=theme or "(자유)", recent="\n".join(f"- {r}" for r in self._recent()[-60:]) or "- (없음)"))
-        lines = [str(x).strip() for x in data.get("lines", []) if str(x).strip()]
+        lines = pick_lines(data, n)
         if not self.sample:
             lines = self.drop_similar_text(lines, self._recent())
         lines = lines[:n]
