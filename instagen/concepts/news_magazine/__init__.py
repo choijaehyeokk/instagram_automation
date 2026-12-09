@@ -7,7 +7,7 @@ from pathlib import Path
 
 from instagen.concepts.base import Concept
 from instagen.concepts.news_magazine import collector, prompts
-from instagen.config import ROOT
+from instagen.config import ROOT, settings
 from instagen.core.images import download, interest, ogimage, openverse, stock, wikimedia
 from instagen.core.images.local import pick_from_pool
 from instagen.core.images.local import find_numbered
@@ -132,7 +132,7 @@ class NewsMagazineConcept(Concept):
             return posts
         from instagen.core.llm import LLM, LLMError
 
-        llm = LLM()
+        llm = LLM(effort=settings.claude_effort_news)
         done = {p.id: p for p in (self.load() if self.posts_path.exists() else [])}
         posts: list[Post] = []
         failed: list[str] = []
@@ -190,7 +190,7 @@ class NewsMagazineConcept(Concept):
         from instagen.core.llm import LLM
         from instagen.core.vision import image_block
 
-        llm = LLM()
+        llm = LLM(effort=settings.claude_effort_news)
         posts = []
         web = self.account.options.get("web_search", True)
         for i, group in enumerate(([list(uploads)] if combine else [[u] for u in uploads]), start):
@@ -217,7 +217,7 @@ class NewsMagazineConcept(Concept):
         from instagen.core.llm import LLM
 
         self.log(f"주제 카드뉴스 작성 중: {topic}")
-        data = LLM().json(prompts.WRITE_SYSTEM + self.copy_tone_hint(), prompts.TOPIC_USER.format(
+        data = LLM(effort=settings.claude_effort_news).json(prompts.WRITE_SYSTEM + self.copy_tone_hint(), prompts.TOPIC_USER.format(
             date=today_kst(), topic=topic, note=note or "(없음)"), web_search=self.account.options.get("web_search", True))
         posts = self.load()
         post = self._post_from(f"{len(posts) + 1:02d}", data, "", data.get("sources") or [], {"topic": topic})
