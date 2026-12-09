@@ -742,7 +742,7 @@ def _map(img, d, spec, box, shown: int, p: float) -> None:
         else:
             col, fg = "#EDF0F4", "#A9B2BF"
         d.rounded_rectangle(bx, radius=int(cs * 0.12), fill=col, outline="white", width=3)
-        if on and name == top and q > 0.5:
+        if on and vals[name] >= hi and q > 0.5:  # 공동 1위도 모두 표시
             d.rounded_rectangle((bx[0] - 5, bx[1] - 5, bx[2] + 5, bx[3] + 5), radius=int(cs * 0.14), outline=NAVY, width=6)
             bf = D.font(FONT, "black", 24)
             w = bf.getlength("1위") + 26
