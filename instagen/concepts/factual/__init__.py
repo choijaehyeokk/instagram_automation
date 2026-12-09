@@ -118,7 +118,7 @@ def _icon_img(path: str, size: int) -> Image.Image | None:
     bg.alpha_composite(im)
     im = bg.convert("RGB")
     w, h = im.size
-    logo_like = im.getpixel((0, 0)) == (255, 255, 255) and im.getpixel((w - 1, h - 1)) == (255, 255, 255)
+    logo_like = "assets_flags" not in path and im.getpixel((0, 0)) == (255, 255, 255) and im.getpixel((w - 1, h - 1)) == (255, 255, 255)
     if logo_like:   # 로고: 잘리지 않게 여백을 두고 가운데
         side = int(max(w, h) * 1.25)
         canvas = Image.new("RGB", (side, side), "white")
@@ -1198,11 +1198,10 @@ class FactualConcept(SpecConcept):
 
     def post_from(self, pid: str, d: dict) -> Post:
         post = super().post_from(pid, d)
-        if not self.sample:
-            self.attach_icons(post.extra.get("spec", {}))
+        self.attach_icons(post.extra.get("spec", {}), only_local=self.sample)
         return post
 
-    def attach_icons(self, spec: dict) -> None:
+    def attach_icons(self, spec: dict, only_local: bool = False) -> None:
         """항목·노드의 icon(flag:kr / wiki:이름) → 작은 이미지를 받아 icon_path에 적는다. 계정 폴더에 캐시."""
         from instagen.core.images import icons
 
@@ -1213,6 +1212,8 @@ class FactualConcept(SpecConcept):
         for group in groups:
             for it in group:
                 if isinstance(it, dict) and it.get("icon") and not it.get("icon_path"):
+                    if only_local and not str(it["icon"]).startswith("flag:"):
+                        continue
                     n += 1
                     path = icons.fetch(str(it["icon"]), self.account.dir / "icon_cache")
                     if path:

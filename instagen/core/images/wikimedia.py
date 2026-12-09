@@ -88,3 +88,21 @@ def entity_image(name: str, langs: tuple[str, ...] = ("ko", "en"), icon: bool = 
                 asset.title = f"{name} {asset.title}"
                 return asset
     return None
+
+
+def page_thumbnail(name: str, langs: tuple[str, ...] = ("ko", "en"), size: int = 400) -> ImageAsset | None:
+    """위키백과 문서 대표 이미지의 썸네일 (라이선스 무관: 로고·인물 사진 등). 아이콘용."""
+    for lang in langs:
+        try:
+            r = requests.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+                "action": "query", "format": "json", "titles": name, "redirects": 1,
+                "prop": "pageimages", "piprop": "thumbnail", "pithumbsize": size}, headers={"User-Agent": UA}, timeout=15)
+            r.raise_for_status()
+        except requests.RequestException:
+            continue
+        for page in ((r.json().get("query") or {}).get("pages") or {}).values():
+            th = (page.get("thumbnail") or {}).get("source")
+            if th:
+                return ImageAsset(url=th, page_url=f"https://{lang}.wikipedia.org/wiki/{name}", source="wikipedia",
+                                  title=name, query=name)
+    return None

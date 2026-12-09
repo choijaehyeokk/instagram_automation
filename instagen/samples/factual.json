@@ -333,52 +333,62 @@
      {
       "label": "인도",
       "value": 1450.9,
-      "sub": "17.8%"
+      "sub": "17.8%",
+      "icon": "flag:in"
      },
      {
       "label": "중국",
       "value": 1419.3,
-      "sub": "17.4%"
+      "sub": "17.4%",
+      "icon": "flag:cn"
      },
      {
       "label": "미국",
       "value": 345.4,
-      "sub": "4.2%"
+      "sub": "4.2%",
+      "icon": "flag:us"
      },
      {
       "label": "인도네시아",
       "value": 283.5,
-      "sub": "3.5%"
+      "sub": "3.5%",
+      "icon": "flag:id"
      },
      {
       "label": "파키스탄",
       "value": 251.3,
-      "sub": "3.1%"
+      "sub": "3.1%",
+      "icon": "flag:pk"
      },
      {
       "label": "나이지리아",
       "value": 232.7,
-      "sub": "2.9%"
+      "sub": "2.9%",
+      "icon": "flag:ng"
      },
      {
       "label": "브라질",
       "value": 211.9,
-      "sub": "2.6%"
+      "sub": "2.6%",
+      "icon": "flag:br"
      },
      {
       "label": "방글라데시",
       "value": 173.6,
-      "sub": "2.1%"
+      "sub": "2.1%",
+      "icon": "flag:bd"
      },
      {
       "label": "러시아",
       "value": 144.8,
-      "sub": "1.8%"
+      "sub": "1.8%",
+      "icon": "flag:ru"
      },
      {
       "label": "에티오피아",
       "value": 132.1,
-      "sub": "1.6%"
+      "sub": "1.6%",
+      "icon": "flag:et"
      }
     ],
     "highlight": 0,
