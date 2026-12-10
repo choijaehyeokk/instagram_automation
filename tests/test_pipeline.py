@@ -663,11 +663,3 @@ def test_timeattack_rejects_bad_puzzles(A):
     c = concept_for(A.first_of("timeattack"), sample=True)
     assert [d["title"] for d in c.filter_items(bad, [])] == ["멀쩡한 문제"]
 
-
-def test_mindset_reel_quotes_get_author(A):
-    from instagen.concepts import concept_for
-
-    c = concept_for(A.first_of("mindset"), sample=True)
-    posts = c.reel_set(10, quotes=True)
-    quoted = [p for p in posts if p.extra.get("author")]
-    assert quoted and all(f"— {p.extra['author']}" in p.caption for p in quoted)

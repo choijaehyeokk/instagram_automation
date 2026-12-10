@@ -37,14 +37,9 @@ def is_clean(text: str) -> bool:
 
 def pick_lines(data: dict, n: int) -> list[str]:
     """릴스 문장 후보 → 금지어·자체 채점(임팩트·이해·오글)으로 걸러 좋은 순으로 n개. 원래 순서(흐름)는 유지."""
-    return [line for line, _ in pick_items(data, n)]
-
-
-def pick_items(data: dict, n: int) -> list[tuple[str, str]]:
-    """pick_lines와 같고 (문장, 명언·명대사 출처) 쌍을 돌려준다. 우리 문장은 출처가 빈 문자열."""
     cands = data.get("candidates")
     if not cands:  # 예전 형식 {"lines": [...]}
-        return [(str(x).strip(), "") for x in data.get("lines", []) if str(x).strip() and is_clean(str(x))]
+        return [str(x).strip() for x in data.get("lines", []) if str(x).strip() and is_clean(str(x))]
     scored = []
     for i, c in enumerate(cands):
         if isinstance(c, str):
@@ -55,9 +50,9 @@ def pick_items(data: dict, n: int) -> list[tuple[str, str]]:
         imp, clr, cri = (float(c.get(k, d) or d) for k, d in (("impact", 3), ("clear", 3), ("cringe", 3)))
         if cri >= 4 or clr <= 2:
             continue
-        scored.append((imp + clr - cri, i, line, str(c.get("author", "") or "").strip()))
+        scored.append((imp + clr - cri, i, line))
     best = sorted(scored, key=lambda x: -x[0])[:n]
-    return [(line, au) for _, _, line, au in sorted(best, key=lambda x: x[1])]
+    return [line for _, _, line in sorted(best, key=lambda x: x[1])]
 
 
 class MindsetConcept(Concept):
@@ -129,9 +124,8 @@ class MindsetConcept(Concept):
         return posts
 
     # ---------- 문장 릴스 (검은 배경 + 한글 문장 1장짜리 게시물 N개) ----------
-    def reel_set(self, n: int = 10, theme: str = "", quotes: bool = False) -> list[Post]:
-        """검은 배경 가운데에 한글 문장 하나만 들어간 1장짜리 게시물을 n개 만든다 (각각 따로 릴스 1개).
-        quotes=True면 절반 정도를 명언·명대사로 채우고, 문장 아래에 작게 출처(인물·작품)를 넣는다."""
+    def reel_set(self, n: int = 10, theme: str = "") -> list[Post]:
+        """검은 배경 가운데에 한글 문장 하나만 들어간 1장짜리 게시물을 n개 만든다 (각각 따로 릴스 1개)."""
         if self.sample:
             data = load_json(SAMPLES / "mindset_reel.json")
         else:
@@ -139,14 +133,9 @@ class MindsetConcept(Concept):
 
             self.log(f"문장 {n}개 작성 중…")
             self.log(f"문장 후보 {n + 6}개를 쓰고 그중 좋은 {n}개만 고르는 중… (API 1회)")
-            from instagen.concepts.mindset.quotes import reel_pool
-
-            rule = prompts.REEL_QUOTE_RULE.format(pool="\n".join(f"- {q} — {a}" for q, a in reel_pool(12))) if quotes else ""
             data = LLM(light=True).json(prompts.REEL_SYSTEM, prompts.REEL_USER.format(
-                n=n, theme=theme or "(자유)", quote_rule=rule, recent="\n".join(f"- {r}" for r in self._recent()[-60:]) or "- (없음)"))
-        items = pick_items(data, n)
-        authors = dict(items)
-        lines = [line for line, _ in items]
+                n=n, theme=theme or "(자유)", recent="\n".join(f"- {r}" for r in self._recent()[-60:]) or "- (없음)"))
+        lines = pick_lines(data, n)
         if not self.sample:
             lines = self.drop_similar_text(lines, self._recent())
         lines = lines[:n]
@@ -157,12 +146,9 @@ class MindsetConcept(Concept):
         tail = (self.no_question_ending(data.get("caption", "")).strip().splitlines() or [""])[-1]
         for line in lines:
             body = line.replace("\n", " ")
-            au = authors.get(line, "")
-            if au:
-                body += f"\n— {au}"
             post = Post(id=f"{len(posts) + 1:02d}", concept=self.name, headline=line,
                         caption=f"{body}\n\n{tail}".strip(), category="reel", hashtags=tags,
-                        extra={"form": "black", "style_override": {"layout": "black"}, "theme": theme, "author": au})
+                        extra={"form": "black", "style_override": {"layout": "black"}, "theme": theme})
             post.image = ImageAsset(source="placeholder")
             posts.append(post)
         self.save(posts)

@@ -628,12 +628,11 @@ with st.sidebar:
                     rc1, rc2 = st.columns([1, 2])
                     reel_n = rc1.number_input("만들 개수", 1, 30, 10, key="reel_n")
                     reel_theme = rc2.text_input("주제·분위기 (선택)", key="reel_theme", placeholder="예: 혼자 버티는 밤, 증명")
-                    reel_quotes = st.checkbox("명언·명대사 섞기 (절반 정도, 문장 아래 작게 출처 표기)", value=True, key="reel_quotes")
                     if st.button("🎬 문장 이미지·릴스 만들기", use_container_width=True, key="reel_make"):
                         def reel_job(log):
                             c = concept_for(acc, batch_dir=acc.new_batch_dir("sample" if sample else "reel"),
                                             sample=sample, log=log)
-                            posts = c.reel_set(int(reel_n), reel_theme, quotes=reel_quotes)
+                            posts = c.reel_set(int(reel_n), reel_theme)
                             c.render()
                             for p in posts:
                                 log(f"{p.id} 릴스 영상 만드는 중…")

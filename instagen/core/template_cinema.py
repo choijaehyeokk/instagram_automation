@@ -111,8 +111,8 @@ def _clean(t: str) -> str:
     return (t or "").replace("*", "").strip()
 
 
-def render_black(text: str, s, out_path: Path, *, brand: str = "", author: str = "") -> Path:
-    """검은 배경 + 화면 정가운데 한글 문장 (따옴표 포함). author가 있으면 아래에 작게 — 출처."""
+def render_black(text: str, s, out_path: Path, *, brand: str = "") -> Path:
+    """검은 배경 + 화면 정가운데 한글 문장 (따옴표 포함)."""
     _set_stroke(s)
     w, h = CANVAS
     img = Image.new("RGB", CANVAS, _rgb(s.bg_color, (0, 0, 0)) if s.bg_color else (0, 0, 0))
@@ -124,16 +124,11 @@ def render_black(text: str, s, out_path: Path, *, brand: str = "", author: str =
     d = ImageDraw.Draw(img)
     asc, desc = f.getmetrics()
     lh = int((asc + desc) * 1.5)
-    af = font("serif_body", max(28, int(f.size * 0.42))) if author else None
-    extra = int(af.size * 2.4) if af else 0
-    y = int(h * 0.5 - (lh * (len(lines) - 1) + asc + desc + extra) / 2)
+    y = int(h * 0.5 - (lh * (len(lines) - 1) + asc + desc) / 2)
     for ln in lines:
         c = _rgb(s.text_color)
         d.text(((w - f.getlength(ln)) / 2, y), ln, font=f, fill=c, stroke_width=_sw(f), stroke_fill=c)
         y += lh
-    if af:
-        t = f"— {author.strip()}"
-        d.text(((w - af.getlength(t)) / 2, y - lh + asc + desc + int(af.size * 1.3)), t, font=af, fill=(160, 160, 160))
     _footer(img, s, brand, accent)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     img.save(out_path, quality=95)
@@ -142,7 +137,7 @@ def render_black(text: str, s, out_path: Path, *, brand: str = "", author: str =
 
 def render_cover(post, s, out_path: Path, *, brand: str = "", seed: int = 1) -> Path:
     if s.layout == "black":
-        return render_black(post.headline, s, out_path, brand=brand, author=(post.extra or {}).get("author", ""))
+        return render_black(post.headline, s, out_path, brand=brand)
     _set_stroke(s)
     w, h = CANVAS
     accent = _rgb(s.accent, (149, 131, 114))
