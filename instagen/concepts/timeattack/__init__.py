@@ -13,7 +13,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 from instagen.concepts.spec_base import SpecConcept
-from instagen.concepts.timeattack import prompts
+from instagen.concepts.timeattack import prompts, puzzles
 from instagen.core import draw as D
 from instagen.core.models import Post
 
@@ -25,7 +25,7 @@ DIM = "#9C8CB9"
 FONT = "pretendard"
 LEVELS = {"EASY": (10, "#34D399"), "NORMAL": (20, "#60A5FA"), "HARD": (30, "#FB923C"), "EXTREME": (60, "#F43F5E")}
 SHAPES = {"▲": "#22D3EE", "●": "#F472B6", "■": "#FACC15", "★": "#C084FC"}
-KINDS = {"sequence": "수열 추리", "equations": "도형 방정식", "grid": "격자 규칙", "text": "논리 추리"}
+KINDS = {"sequence": "수열 추리", "equations": "도형 방정식", "grid": "격자 규칙", "text": "논리 추리", **puzzles.NEW_KINDS}
 PANEL = (70, 290, D.W - 70, 890)   # 4:5 캔버스 좌표
 RING = (D.W // 2, 1080, 128)
 
@@ -246,13 +246,16 @@ def _q_cell(d, box, text, col, reveal, answer, f) -> None:
     d.text((cx - ff.getlength(shown) / 2, cy - ff.size * 0.62), shown, font=ff, fill=col if hl else WHITE)
 
 
-def _problem(img, spec: dict, reveal: bool) -> None:
+def _problem(img, spec: dict, reveal: bool, **kw) -> None:
     lv, sec, col = level_of(spec)
     _panel(img, col)
     d = ImageDraw.Draw(img)
     kind = spec.get("kind", "sequence")
     ans = str(spec.get("answer", ""))
     x0, y0, x1, y1 = PANEL[0] + 50, PANEL[1] + 50, PANEL[2] - 50, PANEL[3] - 50
+    pad = {"cubes": 20, "matrix": 34, "spot": 30, "count": 50, "matchstick": 30, "flash": 40}.get(kind, 50)
+    if puzzles.render(img, spec, (PANEL[0] + pad, PANEL[1] + pad, PANEL[2] - pad, PANEL[3] - pad), col, reveal, **kw):
+        return
     if kind == "sequence":
         items = [str(x) for x in spec.get("items") or []]
         per = min(len(items), 4 if len(items) > 5 else 5)
@@ -458,7 +461,7 @@ def iq_sub(spec: dict, i: int) -> dict:
     return p
 
 
-def problem(spec: dict, handle: str, logo: str, reveal: bool = False) -> Image.Image:
+def problem(spec: dict, handle: str, logo: str, reveal: bool = False, **kw) -> Image.Image:
     img = _canvas()
     d = ImageDraw.Draw(img)
     lv, sec, col = level_of(spec)
@@ -466,7 +469,7 @@ def problem(spec: dict, handle: str, logo: str, reveal: bool = False) -> Image.I
     q = str(spec.get("question", "") or "?에 들어갈 답은")
     qf, ql = D.fit("Q. " + q, FONT, "black", 58, D.W - 140, 2, 36)
     D.text_block(d, (70, 150), ql, qf, WHITE, spacing=1.22)
-    _problem(img, spec, reveal)
+    _problem(img, spec, reveal, **kw)
     d = ImageDraw.Draw(img)
     if reveal:
         ans = str(spec.get("answer", ""))
@@ -484,6 +487,21 @@ def problem(spec: dict, handle: str, logo: str, reveal: bool = False) -> Image.I
     return img
 
 
+def _level_key(spec: dict) -> str:
+    return iq_key(spec["iq"]) if spec.get("iq") else str(spec.get("level", "EASY")).upper()
+
+
+def prep(spec: dict) -> dict:
+    """새 문제 유형: 정답 자동 계산·검산, 플래시 암산은 연산 개수에 맞춰 제한시간."""
+    if not spec or spec.get("mode") == "iq":
+        return spec
+    puzzles.normalize(spec)
+    if spec.get("kind") == "flash":
+        step, think = puzzles.flash_timing(spec, _level_key(spec))
+        spec["seconds"] = int(math.ceil(len(puzzles.flash_chain(spec)) * step + think))
+    return spec
+
+
 class TimeAttackConcept(SpecConcept):
     name = "timeattack"
     description = "난이도별 타이머 두뇌 문제 릴스 (EASY 10초 ~ EXTREME 60초)"
@@ -497,6 +515,9 @@ class TimeAttackConcept(SpecConcept):
         return {"levels": ", ".join(f"{x}({tier_label(x)}) {LEVELS[x][0]}초" for x in lv if x in LEVELS) + mix}
 
     def post_from(self, pid: str, d: dict) -> Post:
+        spec = d.get("spec") or {}
+        for sp in [spec] + list(spec.get("problems") or []):
+            prep(sp)
         p = super().post_from(pid, d)
         lv, sec, _ = level_of(p.extra["spec"])
         p.category = lv.split(" · ")[0]
@@ -533,6 +554,19 @@ class TimeAttackConcept(SpecConcept):
     @staticmethod
     def is_iq(post: Post) -> bool:
         return post.extra.get("spec", {}).get("mode") == "iq"
+
+    def filter_items(self, items: list[dict], recent: list[str]) -> list[dict]:
+        """정답이 하나로 딱 떨어지지 않는 문제(코드 검산 실패)는 버린다."""
+        ok = []
+        for d in items:
+            spec = d.get("spec") or {}
+            try:
+                for sp in [spec] + list(spec.get("problems") or []):
+                    prep(sp)
+                ok.append(d)
+            except (puzzles.PuzzleError, KeyError, TypeError, ValueError) as e:
+                self.log(f"검산 실패로 1개 뺐어요: {d.get('title', '')} ({e})")
+        return super().filter_items(ok, recent)
 
     def dedupe_keys(self, post: dict) -> list[str]:
         spec = post.get("extra", {}).get("spec", {}) if "extra" in post else post.get("spec", {})
@@ -586,4 +620,30 @@ class TimeAttackConcept(SpecConcept):
                 cache[k] = reel(_ring(base, 1 - k / (sec * 10), sec, col))
             return cache[k]
 
+        kind = spec.get("kind")
+        if kind == "cubes":  # 타이머 동안 큐브를 왼쪽→오른쪽으로 천천히 360° 회전 (20초에 한 바퀴)
+            base = problem(spec, h, lg, angle=None)
+            period = min(float(sec), 20.0)
+            box = (PANEL[0] + 20, PANEL[1] + 20, PANEL[2] - 20, PANEL[3] - 20)
+
+            def tick(t: float) -> Image.Image:  # noqa: F811
+                el = t * sec
+                img = base.copy()
+                puzzles.render_cubes(img, spec, box, col, False, 30.0 - 360.0 * el / period)
+                return reel(_ring(img, 1 - el / sec, sec, col))
+        elif kind == "flash":  # 숫자와 연산이 하나씩 지나가고, 마지막 '= ?'
+            step, _ = puzzles.flash_timing(spec, _level_key(spec))
+            n = len(puzzles.flash_chain(spec))
+            bases: dict[int, Image.Image] = {}
+
+            def tick(t: float) -> Image.Image:  # noqa: F811
+                el = t * sec
+                k = min(int(el / step), n)
+                if k not in bases:
+                    bases[k] = problem(spec, h, lg, step=k)
+                kk = (k, int(el * 10))
+                if kk not in cache:
+                    cache.clear()
+                    cache[kk] = reel(_ring(bases[k], 1 - el / sec, sec, col))
+                return cache[kk]
         return [(float(sec), tick), (5.0, reel(problem(spec, h, lg, reveal=True)))]

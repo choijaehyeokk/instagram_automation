@@ -647,3 +647,40 @@ def test_mindset_quotes_from_library_only(A, fake):
     assert c.apply_quote({"form": "quote", "headline": "지어낸 명언", "author": "누군가", "caption": ""}, {}) is None
     assert c.apply_quote({"form": "split", "headline": "지쳤다\n그래도 한다", "caption": ""}, {})["headline"] == "지쳤다\n그래도 한다"
     assert all(isinstance(q, Quote) and q.types and len(q.ko.split("\n")) <= 2 for q in LIBRARY)
+def test_timeattack_visual_kinds_checked_and_drawn():
+    import json
+
+    from instagen.concepts.spec_base import SAMPLES
+    from instagen.concepts.timeattack import TimeAttackConcept, level_of, prep, problem, puzzles
+
+    posts = json.load(open(SAMPLES / "timeattack_visual.json"))["posts"]
+    kinds = {p["spec"]["kind"] for p in posts}
+    assert kinds == set(puzzles.NEW_KINDS)
+    want = {"cubes": "17개", "matrix": "C", "spot": "5행 4열", "count": "18개", "flash": "52", "calc": "507",
+            "rule": "31", "matchstick": "9-7=2"}
+    for p in posts:
+        sp = prep(p["spec"])
+        assert sp["answer"] == want[sp["kind"]]
+        for reveal in (False, True):
+            assert problem(sp, "@t", "", reveal=reveal).size == (1080, 1350)
+    flash = next(p["spec"] for p in posts if p["spec"]["kind"] == "flash")
+    assert level_of(flash)[1] == 12          # 7개 × 1.2초 + 생각할 3초
+    cubes = next(p["spec"] for p in posts if p["spec"]["kind"] == "cubes")
+    tick = TimeAttackConcept._problem_scenes(None, cubes, "@t", "")[0][1]
+    assert tick(0.0).size == (1080, 1920) and tick(0.0).tobytes() != tick(0.5).tobytes()   # 회전
+
+
+def test_timeattack_rejects_bad_puzzles(A):
+    from instagen.concepts import concept_for
+    from instagen.concepts.timeattack import puzzles
+
+    assert [m[0] for m in puzzles.matchstick_moves("5+7=2")] == ["9-7=2"]
+    assert puzzles.count_figure({"figure": "squares", "n": 3, "m": 3}) == 14
+    bad = [{"title": "답 여러 개", "spec": {"kind": "matchstick", "equation": "6+4=4"}},
+           {"title": "규칙 틀림", "spec": {"kind": "rule", "lines": ["1 ◆ 1 = 3", "2 ◆ 2 = 9", "3 ◆ 3 = ?"], "formula": "a+b"}},
+           {"title": "보기 중복", "spec": {"kind": "matrix", "cells": [{"shape": "circle"}] * 9,
+                                         "options": [{"shape": "circle"}, {"shape": "circle"}, {"shape": "square"}]}},
+           {"title": "멀쩡한 문제", "spec": {"kind": "calc", "expr": "12 × 5"}}]
+    c = concept_for(A.first_of("timeattack"), sample=True)
+    assert [d["title"] for d in c.filter_items(bad, [])] == ["멀쩡한 문제"]
+
