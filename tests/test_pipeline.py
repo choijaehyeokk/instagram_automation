@@ -679,3 +679,19 @@ def test_news_reel_cover_moves(tmp_path):
     frames = [np.frombuffer(f, dtype=np.uint8) for _, f in zip(range(20), reader)]
     assert meta["size"] == (1080, 1920)
     assert np.abs(frames[0].astype(int) - frames[15].astype(int)).mean() > 0.5  # 표지가 정지 화면이 아니다
+
+
+def test_posted_history_lowers_similar(A, tmp_path):
+    from instagen import accounts
+    from instagen.core import posted
+
+    acc = accounts.create("기록테스트", "factual")
+    posted.add(acc, ["한국 여권 188곳, 미국보다 8곳 더", "대기업 월급은 중소기업의 2배"], "manual")
+    hist = posted.history(acc, sync=False)
+    assert len(hist) == 2
+    items = ["대기업 월급, 중소기업의 몇 배일까", "세계에서 커피를 가장 많이 마시는 나라", "한국 여권 파워 188곳"]
+    ranked = posted.rank_by_novelty(items, lambda x: x, hist)
+    assert ranked[0] == "세계에서 커피를 가장 많이 마시는 나라"
+    assert set(ranked[1:]) == {items[0], items[2]}
+    assert posted.similarity("손흥민 vs 케인 득점", "스타벅스 vs 메가커피 매출") < posted.SIMILAR
+    assert "이미 올린" in posted.prompt_block(hist)

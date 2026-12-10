@@ -295,6 +295,10 @@ class Concept(ABC):
                 shutil.copy(rp, sub / "reel.mp4")
             chosen.append(p)
         save_posts(dest / "posts.json", chosen, {"account": self.account.id, "batch": self.dir.name})
+        from instagen.core import posted
+
+        posted.add(self.account, [" ".join(x for x in (p.headline.replace("\n", " ").replace("*", ""),
+                                                        posted.first_line(p.caption)) if x) for p in chosen], "saved")
         from instagen.core.growth import schedule_text
 
         (dest / "업로드_시간표.txt").write_text(schedule_text(chosen, self.account.concept, self.account.options), encoding="utf-8")

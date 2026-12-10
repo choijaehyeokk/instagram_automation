@@ -176,9 +176,12 @@ def save_style(**changes) -> None:
     acc.save()
 
 
-def growth_settings(o: dict, concept: str) -> None:
-    """조회수 관련 공통 설정: 공유·댓글 한 줄, 업로드 시간."""
+def growth_settings(o: dict, acc) -> None:
+    """조회수 관련 공통 설정: 공유·댓글 한 줄, 업로드 시간, 이미 올린 게시물 기록."""
+    from instagen.core import posted
     from instagen.core.growth import SHARE_LINES, slots_for
+
+    concept = acc.concept
 
     st.markdown("**조회수 설정**")
     o["share_line"] = st.checkbox("캡션 끝에 공유·댓글 한 줄 넣기", bool(o.get("share_line", False)),
@@ -189,6 +192,17 @@ def growth_settings(o: dict, concept: str) -> None:
                           help="저장할 때 '업로드_시간표.txt'를 만들어 고른 게시물을 이 시간에 하루씩 나눠 배치해요. "
                                "한 번에 몰아 올리면 서로 노출을 나눠 먹어요.")
     o["slots"] = [x.strip() for x in slots.split(",") if x.strip()]
+    hist = posted.load(acc)
+    with st.expander(f"이미 올린 게시물 기록 ({len(hist)}개) — 비슷한 주제는 다음 생성에서 뒤로 밀려요"):
+        st.caption("💾 저장한 게시물은 자동으로 기록돼요. 앱 밖에서 올린 게시물은 첫 줄(제목)을 한 줄에 하나씩 붙여넣으세요. "
+                   ".env에 INSTAGRAM_TOKEN_" + acc.id.upper().replace("-", "_") +
+                   " (인스타그램 공식 API 토큰)을 넣으면 생성할 때 최근 게시물을 직접 확인해요.")
+        pasted = st.text_area("붙여넣기", "", height=100, key=f"posted_{acc.id}")
+        if st.button("기록에 추가", key=f"posted_add_{acc.id}") and pasted.strip():
+            n = posted.add(acc, pasted.splitlines(), "manual")
+            st.success(f"{n}개를 기록했어요.")
+        if hist:
+            st.code("\n".join(r["text"] for r in hist[-15:]), language=None)
 
 
 def spec_settings(acc) -> None:
@@ -215,7 +229,7 @@ def spec_settings(acc) -> None:
     if acc.concept == "quiz":
         o["round_start"] = st.number_input("회차 시작 번호 (다음에 만들 회차)", 1, 9999, int(o.get("round_start", 1)),
                                            help="여기부터 번호를 매기고, 만들고 나면 다음 번호로 자동으로 넘어가요.")
-    growth_settings(o, acc.concept)
+    growth_settings(o, acc)
     copy_tone = st.text_area("스타일 샘플 (글 톤 예시, 선택)", s.copy_tone, height=100)
     st.caption("디자인은 프로필 무드에 맞춘 전용 템플릿을 씁니다 (factual: 흰·하늘 데이터 카드, "
                "상식평가원: 크림 시험지, 타임어택: 네온 보라).")
@@ -393,7 +407,7 @@ with st.sidebar:
                                             default=[t for t in o.get("types", []) if t in BY_KEY],
                                             format_func=lambda k: f"{BY_KEY[k].name} ({BY_KEY[k].label})")
                 o["vary_layout"] = st.checkbox("Type마다 레이아웃 다르게", bool(o.get("vary_layout", True)))
-            growth_settings(o, acc.concept)
+            growth_settings(o, acc)
 
             st.markdown("**로고 설정**")
             name = st.text_input("계정 이름", acc.name)

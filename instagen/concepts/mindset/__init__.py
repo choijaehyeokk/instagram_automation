@@ -76,6 +76,9 @@ class MindsetConcept(Concept):
         chosen = [BY_KEY[k] for k in types if k in BY_KEY] or TYPES
         from instagen.core.storage import today_kst
 
+        from instagen.core import posted
+
+        posted.sync_instagram(self.account, self.log)
         rnd = random.Random(f"{today_kst()}-{len(self._recent())}")  # 실패 후 다시 눌러도 같은 요청 → 저장된 응답 재사용
         if total:
             if total < len(chosen):  # Type보다 적게 만들면 그날그날 다른 Type을 고름
@@ -118,6 +121,12 @@ class MindsetConcept(Concept):
                 counts[key] = counts.get(key, 0) + 1
                 posts.append(self._post_from(f"{len(posts) + 1:02d}", c, key))
             posts = self.drop_similar(posts, recent)
+            from instagen.core import posted
+
+            hist = posted.history(self.account, sync=False)
+            posts = posted.rank_by_novelty(posts, lambda p: p.headline, hist, self.log)  # 비슷한 건 후보 목록 뒤로
+            for i, p in enumerate(posts, 1):
+                p.id = f"{i:02d}"
         for p in posts:
             self.attach_image(p)
         self.save(posts)
@@ -376,7 +385,10 @@ class MindsetConcept(Concept):
 
     def _recent(self) -> list[str]:
         """저장한 게시물 + 최근에 만든 후보 문장 전부 (겹치거나 비슷한 문장을 다시 쓰지 않게)."""
+        from instagen.core import posted
+
         out = [h for h in load_json(self.history_path)] if self.history_path.exists() else []
+        out += posted.history(self.account, sync=False)   # 인스타그램에 이미 올린 것
         for b in self.account.batches()[:30]:
             try:
                 out += [p["headline"] for p in load_json(b / "posts.json")["posts"]]
