@@ -59,6 +59,14 @@ items·nodes(·act2.chart.items)의 각 항목에 "icon"을 단다. 화면에 �
 - 나이대·성별·직업처럼 그림이 없는 항목은 icon을 비운다 ("").
 예) {"label": "삼성전자", "value": 455, "icon": "wiki:삼성전자"}, {"label": "미국", "value": 1, "icon": "flag:us"}
 
+[사진 photo — 보는 재미. 비교 대상이 사람·사물·브랜드·장소면 꼭 넣기]
+실제 대상의 사진이 들어가면 훨씬 눈길을 끈다. 표지에 크게 들어가고(두 주인공이면 좌우 분할 + VS), 차트의 원형 아이콘에도 쓰인다.
+- matchup의 sides, versus의 items 각각에 "photo": 사람·브랜드·제품·장소는 "wiki:위키백과 문서 제목" (예: "wiki:손흥민", "wiki:아이폰 16", "wiki:부산광역시")
+  사진으로 보여줄 실체가 없는 집단(정규직·20대 등)은 "stock:영어 검색어" (예: "stock:office worker desk", "stock:young people smartphone")
+- 그 밖의 형식은 표지 한 장 "cover_photo": 주제를 한눈에 보여주는 사진. "wiki:..." 또는 "stock:영어 검색어"
+  (예: 세계 인구 → "stock:crowded city street", 커피 소비 → "stock:espresso coffee cup", 국방력 → "wiki:K2 흑표")
+- 사진은 무료 라이선스 출처에서 자동으로 받고 출처가 이미지·캡션에 자동으로 붙는다. 캡션에 사진 출처를 직접 쓰지 않는다.
+
 [이야기 형식 story — 한 편마다 하나. 최근에 쓴 형식은 피해서 매번 다르게]
 - myth (상식 깨기): 흔한 오해를 먼저 보여주고 숫자로 뒤집는다. "myth": {"label": "흔히 이렇게 알고 있죠", "belief": "월급 *평균 363만원*,\n다들 이만큼 받겠지", "twist": "과연 그럴까요?"}
 - countdown (순위 카운트다운): type table, 7~10위부터 거꾸로 공개되고 1위는 마지막에 뜸 들여 공개. 1위가 의외일수록 좋다.
@@ -123,7 +131,7 @@ items·nodes(·act2.chart.items)의 각 항목에 "icon"을 단다. 화면에 �
 [출력] JSON만:
 {"posts": [{"title": "...", "caption": "...", "hashtags": ["..."],
   "spec": {"scope": "wide|narrow", "story": "myth|countdown|timeline|map|scale|versus|classic",
-           "type": "table|tier|bars|column|line|donut|versus|picto|map|tree|matchup", "nodes": [], "sides": [], "rows": [], "category": "...", "hook": "...", "title": "...", "subtitle": "...", "unit": "만원",
+           "type": "table|tier|bars|column|line|donut|versus|picto|map|tree|matchup", "nodes": [], "sides": [], "rows": [], "cover_photo": "wiki:... 또는 stock:...", "category": "...", "hook": "...", "title": "...", "subtitle": "...", "unit": "만원",
            "columns": [], "items": [], "tiers": [], "highlight": 0, "guess": {}, "myth": {}, "scale": {}, "hook_mask": [], "insight": "...", "note": "",
            "act2": {"tag": "...", "title": "...", "chart": {} 또는 "points": []}, "takeaway": "...",
            "source": "...", "source_url": "https://..."}}]}

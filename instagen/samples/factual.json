@@ -66,7 +66,8 @@
       }
      ]
     },
-    "takeaway": "내 월급은\n*평균* 말고 *중위*와 비교"
+    "takeaway": "내 월급은\n*평균* 말고 *중위*와 비교",
+    "cover_photo": "stock:seoul office buildings"
    }
   },
   {
@@ -94,12 +95,14 @@
      {
       "label": "손흥민",
       "sub": "2015~2025",
-      "icon": "wiki:손흥민"
+      "icon": "wiki:손흥민",
+      "photo": "wiki:손흥민"
      },
      {
       "label": "해리 케인",
       "sub": "~2023",
-      "icon": "wiki:해리 케인"
+      "icon": "wiki:해리 케인",
+      "photo": "wiki:해리 케인"
      }
     ],
     "rows": [
@@ -319,7 +322,8 @@
     },
     "takeaway": "대도시일수록\n출산율은 *더 낮다*",
     "source": "통계청 「2023년 출생 통계」",
-    "source_url": "https://kostat.go.kr"
+    "source_url": "https://kostat.go.kr",
+    "cover_photo": "stock:newborn baby hand"
    }
   },
   {
@@ -352,12 +356,14 @@
      {
       "label": "스타벅스",
       "sub": "SCK컴퍼니",
-      "icon": "wiki:스타벅스"
+      "icon": "wiki:스타벅스",
+      "photo": "wiki:스타벅스"
      },
      {
       "label": "메가커피",
       "sub": "MGC글로벌",
-      "icon": "wiki:메가MGC커피"
+      "icon": "wiki:메가MGC커피",
+      "photo": "wiki:메가MGC커피"
      }
     ],
     "rows": [
@@ -512,7 +518,8 @@
      "big": "75명",
      "sub": "여성 *100명*이 평생 낳는 아이\n인구 유지선(210명)의 *3분의 1*"
     },
-    "takeaway": "9년 만의 반등,\n하지만 아직 *세계 최저*"
+    "takeaway": "9년 만의 반등,\n하지만 아직 *세계 최저*",
+    "cover_photo": "stock:empty playground"
    }
   },
   {
@@ -541,12 +548,14 @@
      {
       "label": "아이폰",
       "value": 64,
-      "icon": "wiki:아이폰"
+      "icon": "wiki:아이폰",
+      "photo": "wiki:아이폰"
      },
      {
       "label": "갤럭시",
       "value": 34,
-      "icon": "wiki:삼성 갤럭시"
+      "icon": "wiki:삼성 갤럭시",
+      "photo": "wiki:삼성 갤럭시"
      }
     ],
     "guess": {
@@ -707,7 +716,8 @@
       }
      ]
     },
-    "takeaway": "세계 인구 1위,\n이제는 *인도*"
+    "takeaway": "세계 인구 1위,\n이제는 *인도*",
+    "cover_photo": "stock:crowded city street"
    }
   },
   {
@@ -734,11 +744,13 @@
     "items": [
      {
       "label": "정규직",
-      "value": 379.6
+      "value": 379.6,
+      "photo": "stock:office worker suit"
      },
      {
       "label": "비정규직",
-      "value": 204.8
+      "value": 204.8,
+      "photo": "stock:part time worker cafe"
      }
     ],
     "guess": {
@@ -799,7 +811,8 @@
     "insight": "4인 가족은 이제 *6집 중 1집*",
     "note": "",
     "source": "통계청 「2023 인구주택총조사」",
-    "source_url": "https://kostat.go.kr"
+    "source_url": "https://kostat.go.kr",
+    "cover_photo": "stock:living alone apartment"
    }
   },
   {
@@ -832,7 +845,8 @@
     "insight": "2024년 *초고령사회* 공식 진입",
     "note": "",
     "source": "행정안전부 주민등록 인구통계 (2024년 12월)",
-    "source_url": "https://www.mois.go.kr"
+    "source_url": "https://www.mois.go.kr",
+    "cover_photo": "stock:elderly people park"
    }
   }
  ]

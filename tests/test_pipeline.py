@@ -648,3 +648,21 @@ def test_factual_scope_rule(A):
     assert "좁은 범위" in c.prompt_vars(1, "")["scope_rule"]
     acc.options["scope"] = "mix"
     assert "scope_rule" in concept_for(acc, sample=True).prompt_vars(1, "")
+
+
+def test_factual_photo_cover(tmp_path):
+    from PIL import Image
+
+    from instagen.concepts import factual as F
+
+    a, b = tmp_path / "a.jpg", tmp_path / "b.jpg"
+    Image.new("RGB", (800, 1000), "red").save(a)
+    Image.new("RGB", (800, 1000), "blue").save(b)
+    spec = {"type": "matchup", "hook": "A vs B", "source": "테스트",
+            "sides": [{"label": "A", "photo_path": str(a)}, {"label": "B", "photo_path": str(b)}],
+            "rows": [{"label": "골", "values": [1, 2]}], "photo_credits": ["사진: x / CC BY 4.0 / Wikimedia Commons"]}
+    assert F.photo_pair(spec)
+    img = F.render(spec, "h", hook_only=True)
+    assert img.getpixel((200, 300))[0] > 200 and img.getpixel((880, 300))[2] > 200   # 왼쪽 빨강, 오른쪽 파랑
+    one = {"type": "table", "hook": "x", "source": "s", "items": [], "cover_photo_path": str(a)}
+    assert F.has_cover_photo(one) and F.render(one, "h", hook_only=True).getpixel((540, 300))[0] > 200
