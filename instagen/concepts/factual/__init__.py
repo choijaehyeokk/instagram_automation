@@ -1552,7 +1552,7 @@ class FactualConcept(SpecConcept):
     @property
     def curiosity(self) -> bool:
         """설정의 '궁금증 설정' 체크: 표지 헤드라인의 결과 숫자를 네모로 가림."""
-        return bool(self.account.options.get("curiosity", False))
+        return bool(self.account.options.get("curiosity", True))
 
     def reel_version(self) -> str:
         return f"{super().reel_version()}-{'q' if self.curiosity else 'n'}"

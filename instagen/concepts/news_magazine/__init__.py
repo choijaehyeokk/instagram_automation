@@ -87,10 +87,13 @@ class NewsMagazineConcept(Concept):
                           if cats else "분야: 전체. 정치·사회에 치우치지 않게 경제, IT·과학, 생활·문화, 연예, 스포츠 이슈도 "
                           "적절히 섞는다 (정치·사회·국제는 각각 최대 2개). 같은 분야 안에서는 이슈도 순. "
                           f"category는 다음 중 하나: {', '.join(collector.CATEGORIES)}.")
+            from instagen.core import posted
+
+            hist = posted.history(self.account, log=self.log)
             recent = self._recent_issues()
             result = LLM(light=True).json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
                 date=today_kst(), count=len(items), items=lines, n=count + 8, scope=scope_rule,
-                recent="\n".join(f"- {r}" for r in recent[:60]) or "- (없음)"))
+                recent=("\n".join(f"- {r}" for r in recent[:60]) or "- (없음)") + posted.prompt_block(hist, 40)))
             by_id = {it["id"]: it for it in items}
             issues = []
             for iss in result["issues"]:
@@ -98,6 +101,8 @@ class NewsMagazineConcept(Concept):
                 issues.append(iss)
             fresh = self.drop_similar_text([i.get("title", "") for i in issues], recent, threshold=0.8)
             issues = [i for i in issues if i.get("title", "") in fresh] or issues
+            # 이미 올린 게시물과 같은·비슷한 이슈는 뒤로 (새 소식이 먼저 뽑히게)
+            issues = posted.rank_by_novelty(issues, lambda i: i.get("title", ""), hist, self.log)
             issues = collector.balance(issues, count, cats)
             mix = {}
             for iss in issues:

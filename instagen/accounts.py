@@ -89,7 +89,7 @@ def default_options(concept: str) -> dict[str, Any]:
     if concept == "news":
         return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False, "categories": []}
     if concept == "factual":
-        return {"count": 3, "language": "한국어"}
+        return {"count": 3, "language": "한국어", "curiosity": True}
     if concept == "quiz":
         return {"count": 1, "round_start": 1, "language": "한국어"}
     if concept == "timeattack":
