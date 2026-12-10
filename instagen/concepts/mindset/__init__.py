@@ -8,7 +8,7 @@ from pathlib import Path
 from instagen.concepts.base import Concept
 
 from instagen.concepts.mindset import prompts
-from instagen.concepts.mindset.quotes import QUOTES
+from instagen.concepts.mindset.quotes import BY_TEXT, Quote, for_type
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES
 from instagen.config import ROOT, settings
 from instagen.core.images import DownloadBlocked, download, fingerprint, openverse, stock, wikimedia
@@ -91,14 +91,21 @@ class MindsetConcept(Concept):
             from instagen.core.llm import LLM
 
             recent = self._recent()
+            picked = self.pick_quotes(chosen, quota, recent, rnd)
+            assigned = {f"Q{i}": q for i, q in enumerate((q for k in quota for q in picked.get(k, [])), 1)}
+            ids = {q.key: qid for qid, q in assigned.items()}
             blocks = []
             for t in chosen:
-                pool = list(QUOTES.get(t.key, []))
-                rnd.shuffle(pool)
+                mine = picked.get(t.key, [])
+                qtext = prompts.QUOTE_BLOCK.format(
+                    m=len(mine), rest=quota[t.key] - len(mine),
+                    items="\n".join(f"- {ids[q.key]}: {q.ko!r} — {q.credit()}"
+                                    + (f" / 원문: {q.en}" if q.en else "") for q in mine)) if mine else ""
                 blocks.append(prompts.TYPE_BLOCK.format(
                     k=quota[t.key], key=t.key, name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords),
-                    form="split (반전형)" if t.layout == "split" else "quote (명언형) 또는 cinema (직격형)",
-                    quotes="\n".join(f"- {q} — {a}" for q, a in pool[:3]) or "- (없음)"))
+                    form="split (반전형)" if t.layout == "split" else "cinema (직격형)", quotes=qtext))
+            if assigned:
+                self.log(f"명언·명대사 {len(assigned)}개 포함: " + ", ".join(q.credit() for q in assigned.values()))
             self.log(f"후보 {total}개를 한 번에 작성 중… (Type {len(chosen)}개, API 1회)")
             data = LLM(light=True).json(
                 prompts.SYSTEM + self.copy_tone_hint(), prompts.USER_ALL.format(
@@ -112,7 +119,10 @@ class MindsetConcept(Concept):
                 key = c.get("type") if c.get("type") in keys else keys[i % len(keys)]
                 if counts.get(key, 0) >= quota[key] or len(posts) >= total:
                     continue
-                if not is_clean(str(c.get("headline", ""))):
+                c = self.apply_quote(c, assigned)
+                if c is None or (c.get("quote_ref") and any(p.extra.get("quote_ref") == c["quote_ref"] for p in posts)):
+                    continue
+                if not c.get("quote_ref") and not is_clean(str(c.get("headline", ""))):
                     self.log(f"오그라드는 표현이 있어 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
                     continue
                 counts[key] = counts.get(key, 0) + 1
@@ -122,6 +132,65 @@ class MindsetConcept(Concept):
             self.attach_image(p)
         self.save(posts)
         return posts
+
+    # ---------- 명언 · 명대사 ----------
+    def pick_quotes(self, chosen, quota: dict[str, int], recent: list[str], rnd: random.Random) -> dict[str, list[Quote]]:
+        """후보 중 quote_share 비율만큼 라이브러리 명언·명대사를 Type별로 골라 둔다 (최근에 쓴 문장은 빼고)."""
+        o = self.account.options
+        share = float(o.get("quote_share", 0.3) or 0)
+        kinds = o.get("quote_kinds") or None
+        want = round(sum(quota.values()) * max(0.0, min(1.0, share)))
+        if want <= 0:
+            return {}
+        seen = {r.replace(" ", "") for r in recent}
+        pools = {}
+        for t in chosen:
+            pool = [q for q in for_type(t.key, kinds) if q.key.replace(" ", "") not in seen]
+            rnd.shuffle(pool)
+            # 영화·드라마 대사와 인물 명언이 고르게 섞이도록 종류를 번갈아 놓는다
+            by_kind: dict[str, list[Quote]] = {}
+            for q in pool:
+                by_kind.setdefault("line" if q.is_line else "word", []).append(q)
+            mixed = [q for pair in __import__("itertools").zip_longest(*by_kind.values()) for q in pair if q]
+            pools[t.key] = mixed
+        out: dict[str, list[Quote]] = {}
+        used: set[str] = set()
+        keys = [t.key for t in chosen]
+        rnd.shuffle(keys)
+        while want > 0:
+            moved = False
+            for k in keys:
+                if want <= 0:
+                    break
+                if len(out.get(k, [])) >= quota[k]:
+                    continue
+                pool = [q for q in pools[k] if q.key not in used]
+                if not pool:
+                    continue
+                q = pool[0]
+                used.add(q.key)
+                out.setdefault(k, []).append(q)
+                want -= 1
+                moved = True
+            if not moved:
+                break
+        return out
+
+    def apply_quote(self, c: dict, assigned: dict[str, Quote]) -> dict | None:
+        """명언형 후보는 라이브러리 문장·출처로 덮어쓴다. 라이브러리에 없는 '명언'(AI가 지어낸 인용)은 뺀다."""
+        q = assigned.get(str(c.get("quote_id") or "").strip()) or BY_TEXT.get(str(c.get("headline", "")).replace("\n", " ").strip())
+        if q is None:
+            if c.get("author") or c.get("form") == "quote":
+                self.log(f"출처를 확인할 수 없는 인용이라 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
+                return None
+            return c
+        c = dict(c, headline=q.ko, author=q.credit(), quote_en=q.en, form="quote", quote_ref=q.key,
+                 quote_kind=q.kind, panel_query="")
+        src = q.source_line()
+        cap = str(c.get("caption", "")).rstrip()
+        if src and src not in cap:
+            c["caption"] = f"{cap}\n\n{src}" if cap else src
+        return c
 
     # ---------- 문장 릴스 (검은 배경 + 한글 문장 1장짜리 게시물 N개) ----------
     def reel_set(self, n: int = 10, theme: str = "") -> list[Post]:
@@ -204,7 +273,8 @@ class MindsetConcept(Concept):
                     image_query=c.get("image_query") or t.image_keywords[0],
                     extra={"keyword": c.get("keyword", ""), "author": c.get("author", ""),
                            "form": c.get("form", ""), "quote_en": c.get("quote_en", ""),
-                           "panel_query": c.get("panel_query", "")},
+                           "panel_query": c.get("panel_query", ""),
+                           **({"quote_ref": c["quote_ref"], "quote_kind": c.get("quote_kind", "")} if c.get("quote_ref") else {})},
                     slides=self.slides_from(c))
 
     def copy_tone_hint(self) -> str:

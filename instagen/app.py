@@ -21,6 +21,7 @@ import streamlit as st  # noqa: E402
 from instagen import accounts as A  # noqa: E402
 from instagen.concepts import concept_for  # noqa: E402
 from instagen.concepts.mindset.post_types import BY_KEY, TYPES  # noqa: E402
+from instagen.concepts.mindset.quotes import KIND_LABEL  # noqa: E402
 from instagen.concepts.news_magazine.collector import CATEGORIES as _CATS  # noqa: E402
 from instagen.core.images.local import EXTS  # noqa: E402
 from instagen.core.llm import LLMError  # noqa: E402
@@ -377,6 +378,13 @@ with st.sidebar:
                                             default=[t for t in o.get("types", []) if t in BY_KEY],
                                             format_func=lambda k: f"{BY_KEY[k].name} ({BY_KEY[k].label})")
                 o["vary_layout"] = st.checkbox("Type마다 레이아웃 다르게", bool(o.get("vary_layout", True)))
+                o["quote_share"] = st.slider(
+                    "명언·명대사 비율", 0, 100, int(round(float(o.get("quote_share", 0.3)) * 100)), 10,
+                    help="자동생성 후보 중 이 비율만큼 명언·영화/드라마 명대사로 만듭니다. 문장과 출처는 "
+                         "프로그램에 정리된 목록(quotes.py)에서만 골라 잘못된 인용을 막고, 이미지·캡션에 출처를 표기합니다.") / 100
+                o["quote_kinds"] = st.multiselect(
+                    "쓸 명언 종류 (비우면 전체)", list(KIND_LABEL), default=[k for k in o.get("quote_kinds", []) if k in KIND_LABEL],
+                    format_func=lambda k: KIND_LABEL[k])
 
             st.markdown("**로고 설정**")
             name = st.text_input("계정 이름", acc.name)

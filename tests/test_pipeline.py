@@ -624,3 +624,26 @@ def test_mindset_reel_pick_lines():
     out = pick_lines(data, 2)
     assert out == ["핑계는 많았다.\n결과는 없었다.", "기분은 사정이고,\n할 일은 의무다."]   # 점수순으로 고르되 원래 순서 유지
     assert pick_lines({"lines": ["힘내자", "할 일은 의무다"]}, 5) == ["할 일은 의무다"]
+
+
+def test_mindset_quotes_from_library_only(A, fake):
+    """명언형은 라이브러리 문장·출처로 덮어쓰고, 라이브러리에 없는 인용은 뺀다. 출처는 캡션 끝에 붙는다."""
+    import random
+
+    from instagen.concepts import concept_for
+    from instagen.concepts.mindset.post_types import BY_KEY
+    from instagen.concepts.mindset.quotes import LIBRARY, Quote
+
+    acc = A.first_of("mindset")
+    acc.options.update(quote_share=0.5, quote_kinds=["film"])
+    c = concept_for(acc)
+    picked = c.pick_quotes([BY_KEY["resilience"], BY_KEY["hard_truth"]], {"resilience": 2, "hard_truth": 2}, [], random.Random(1))
+    qs = [q for v in picked.values() for q in v]
+    assert len(qs) == 2 and all(q.kind == "film" for q in qs)
+    rocky = next(q for q in LIBRARY if q.work == "록키 발보아")
+    out = c.apply_quote({"quote_id": "Q1", "headline": "살짝 바꾼 문장", "caption": "본문"}, {"Q1": rocky})
+    assert out["headline"] == rocky.ko and out["author"] == "록키 · 영화 〈록키 발보아〉"
+    assert out["caption"].endswith("— 영화 〈록키 발보아〉(2006) 중 록키의 대사")
+    assert c.apply_quote({"form": "quote", "headline": "지어낸 명언", "author": "누군가", "caption": ""}, {}) is None
+    assert c.apply_quote({"form": "split", "headline": "지쳤다\n그래도 한다", "caption": ""}, {})["headline"] == "지쳤다\n그래도 한다"
+    assert all(isinstance(q, Quote) and q.types and len(q.ko.split("\n")) <= 2 for q in LIBRARY)
