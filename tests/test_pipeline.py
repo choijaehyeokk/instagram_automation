@@ -624,3 +624,50 @@ def test_mindset_reel_pick_lines():
     out = pick_lines(data, 2)
     assert out == ["핑계는 많았다.\n결과는 없었다.", "기분은 사정이고,\n할 일은 의무다."]   # 점수순으로 고르되 원래 순서 유지
     assert pick_lines({"lines": ["힘내자", "할 일은 의무다"]}, 5) == ["할 일은 의무다"]
+
+
+def test_timeattack_visual_kinds_checked_and_drawn():
+    import json
+
+    from instagen.concepts.spec_base import SAMPLES
+    from instagen.concepts.timeattack import TimeAttackConcept, level_of, prep, problem, puzzles
+
+    posts = json.load(open(SAMPLES / "timeattack_visual.json"))["posts"]
+    kinds = {p["spec"]["kind"] for p in posts}
+    assert kinds == set(puzzles.NEW_KINDS)
+    want = {"cubes": "17개", "matrix": "C", "spot": "5행 4열", "count": "18개", "flash": "52", "calc": "507",
+            "rule": "31", "matchstick": "9-7=2"}
+    for p in posts:
+        sp = prep(p["spec"])
+        assert sp["answer"] == want[sp["kind"]]
+        for reveal in (False, True):
+            assert problem(sp, "@t", "", reveal=reveal).size == (1080, 1350)
+    flash = next(p["spec"] for p in posts if p["spec"]["kind"] == "flash")
+    assert level_of(flash)[1] == 12          # 7개 × 1.2초 + 생각할 3초
+    cubes = next(p["spec"] for p in posts if p["spec"]["kind"] == "cubes")
+    tick = TimeAttackConcept._problem_scenes(None, cubes, "@t", "")[0][1]
+    assert tick(0.0).size == (1080, 1920) and tick(0.0).tobytes() != tick(0.5).tobytes()   # 회전
+
+
+def test_timeattack_rejects_bad_puzzles(A):
+    from instagen.concepts import concept_for
+    from instagen.concepts.timeattack import puzzles
+
+    assert [m[0] for m in puzzles.matchstick_moves("5+7=2")] == ["9-7=2"]
+    assert puzzles.count_figure({"figure": "squares", "n": 3, "m": 3}) == 14
+    bad = [{"title": "답 여러 개", "spec": {"kind": "matchstick", "equation": "6+4=4"}},
+           {"title": "규칙 틀림", "spec": {"kind": "rule", "lines": ["1 ◆ 1 = 3", "2 ◆ 2 = 9", "3 ◆ 3 = ?"], "formula": "a+b"}},
+           {"title": "보기 중복", "spec": {"kind": "matrix", "cells": [{"shape": "circle"}] * 9,
+                                         "options": [{"shape": "circle"}, {"shape": "circle"}, {"shape": "square"}]}},
+           {"title": "멀쩡한 문제", "spec": {"kind": "calc", "expr": "12 × 5"}}]
+    c = concept_for(A.first_of("timeattack"), sample=True)
+    assert [d["title"] for d in c.filter_items(bad, [])] == ["멀쩡한 문제"]
+
+
+def test_mindset_reel_quotes_get_author(A):
+    from instagen.concepts import concept_for
+
+    c = concept_for(A.first_of("mindset"), sample=True)
+    posts = c.reel_set(10, quotes=True)
+    quoted = [p for p in posts if p.extra.get("author")]
+    assert quoted and all(f"— {p.extra['author']}" in p.caption for p in quoted)
