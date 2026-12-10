@@ -198,6 +198,12 @@ def spec_settings(acc) -> None:
         o["curiosity"] = st.checkbox("궁금증 설정", value=bool(o.get("curiosity", False)),
                                      help="체크하면 표지 헤드라인의 결과 숫자를 네모(?)로 가려서 궁금하게 만들어요. "
                                           "헤드라인이 이미 질문이면 그대로 둬요. 체크를 풀면 지금처럼 숫자가 보여요.")
+        from instagen.concepts.factual import SCOPES
+
+        o["scope"] = st.radio("비교 범위", list(SCOPES), format_func=SCOPES.get, horizontal=True,
+                              index=list(SCOPES).index(o.get("scope", "mix")) if o.get("scope", "mix") in SCOPES else 0,
+                              help="넓게: 나라·전국 통계처럼 큰 데이터. 좁게: 사람 vs 사람, 브랜드 vs 브랜드, "
+                                   "도시 vs 도시, 20대만처럼 작은 범위의 1:1 비교. 섞기: 둘을 번갈아.")
     if acc.concept == "quiz":
         o["round_start"] = st.number_input("회차 시작 번호 (다음에 만들 회차)", 1, 9999, int(o.get("round_start", 1)),
                                            help="여기부터 번호를 매기고, 만들고 나면 다음 번호로 자동으로 넘어가요.")

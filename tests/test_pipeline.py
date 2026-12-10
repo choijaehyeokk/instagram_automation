@@ -684,3 +684,43 @@ def test_timeattack_rejects_bad_puzzles(A):
     c = concept_for(A.first_of("timeattack"), sample=True)
     assert [d["title"] for d in c.filter_items(bad, [])] == ["멀쩡한 문제"]
 
+def test_factual_matchup_score_and_render():
+    from instagen.concepts import factual as F
+
+    spec = {"type": "matchup", "hook": "A vs B", "source": "테스트",
+            "sides": [{"label": "A"}, {"label": "B"}],
+            "rows": [{"label": "골", "values": [10, 20]}, {"label": "도움", "values": [7, 3]},
+                     {"label": "실점", "values": [1.5, 2.5], "lower_better": True}, {"label": "출전", "values": [5, 5]}]}
+    assert F.matchup_score(spec) == (2, 1)
+    assert F.steps_of(spec) == 4
+    assert F.render(spec, "h").size[0] == 1080
+    assert F.render(spec, "h", shown=2, p=0.5).size[0] == 1080
+
+
+def test_factual_scope_rule(A):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("factual")
+    acc.options["scope"] = "narrow"
+    c = concept_for(acc, sample=True)
+    assert "좁은 범위" in c.prompt_vars(1, "")["scope_rule"]
+    acc.options["scope"] = "mix"
+    assert "scope_rule" in concept_for(acc, sample=True).prompt_vars(1, "")
+
+
+def test_factual_photo_cover(tmp_path):
+    from PIL import Image
+
+    from instagen.concepts import factual as F
+
+    a, b = tmp_path / "a.jpg", tmp_path / "b.jpg"
+    Image.new("RGB", (800, 1000), "red").save(a)
+    Image.new("RGB", (800, 1000), "blue").save(b)
+    spec = {"type": "matchup", "hook": "A vs B", "source": "테스트",
+            "sides": [{"label": "A", "photo_path": str(a)}, {"label": "B", "photo_path": str(b)}],
+            "rows": [{"label": "골", "values": [1, 2]}], "photo_credits": ["사진: x / CC BY 4.0 / Wikimedia Commons"]}
+    assert F.photo_pair(spec)
+    img = F.render(spec, "h", hook_only=True)
+    assert img.getpixel((200, 300))[0] > 200 and img.getpixel((880, 300))[2] > 200   # 왼쪽 빨강, 오른쪽 파랑
+    one = {"type": "table", "hook": "x", "source": "s", "items": [], "cover_photo_path": str(a)}
+    assert F.has_cover_photo(one) and F.render(one, "h", hook_only=True).getpixel((540, 300))[0] > 200
