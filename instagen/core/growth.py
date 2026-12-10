@@ -151,6 +151,6 @@ def schedule_text(posts: list["Post"], concept: str, options: dict | None = None
     rows = ["업로드 시간표 (인스타그램 앱의 '예약' 기능으로 이 시간에 하나씩)",
             "한 번에 몰아 올리면 서로 노출을 나눠 먹습니다. 올린 뒤 30분 안에 고정 댓글을 하나 달아 주세요.", ""]
     for i, (p, at) in enumerate(zip(posts, schedule(len(posts), concept, options, now)), 1):
-        title = (p.headline or p.extra.get("title", "") or "").replace("\n", " ").replace("*", "")
+        title = hanja_to_hangul((p.headline or p.extra.get("title", "") or "").replace("\n", " ").replace("*", ""))
         rows.append(f"{i:02d}  {at:%m/%d}({wd[at.weekday()]}) {at:%H:%M}  {title[:40]}")
     return "\n".join(rows) + "\n"
