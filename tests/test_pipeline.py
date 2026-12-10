@@ -624,3 +624,27 @@ def test_mindset_reel_pick_lines():
     out = pick_lines(data, 2)
     assert out == ["핑계는 많았다.\n결과는 없었다.", "기분은 사정이고,\n할 일은 의무다."]   # 점수순으로 고르되 원래 순서 유지
     assert pick_lines({"lines": ["힘내자", "할 일은 의무다"]}, 5) == ["할 일은 의무다"]
+
+
+def test_factual_matchup_score_and_render():
+    from instagen.concepts import factual as F
+
+    spec = {"type": "matchup", "hook": "A vs B", "source": "테스트",
+            "sides": [{"label": "A"}, {"label": "B"}],
+            "rows": [{"label": "골", "values": [10, 20]}, {"label": "도움", "values": [7, 3]},
+                     {"label": "실점", "values": [1.5, 2.5], "lower_better": True}, {"label": "출전", "values": [5, 5]}]}
+    assert F.matchup_score(spec) == (2, 1)
+    assert F.steps_of(spec) == 4
+    assert F.render(spec, "h").size[0] == 1080
+    assert F.render(spec, "h", shown=2, p=0.5).size[0] == 1080
+
+
+def test_factual_scope_rule(A):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("factual")
+    acc.options["scope"] = "narrow"
+    c = concept_for(acc, sample=True)
+    assert "좁은 범위" in c.prompt_vars(1, "")["scope_rule"]
+    acc.options["scope"] = "mix"
+    assert "scope_rule" in concept_for(acc, sample=True).prompt_vars(1, "")
