@@ -29,7 +29,13 @@ BAR = "#CFE3F7"
 PAPER = "#F6F7F9"
 FONT = "pretendard"
 TYPES = {"table": "순위표 TOP N", "tier": "티어표 S~E", "bars": "가로 막대", "column": "세로 막대",
-         "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명", "map": "시도 지도", "tree": "구조도"}
+         "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명", "map": "시도 지도", "tree": "구조도",
+         "matchup": "1:1 스탯 대결"}
+SCOPES = {"mix": "섞기 (넓게·좁게 번갈아)", "wide": "넓게 (나라·전국 통계)", "narrow": "좁게 (1:1·작은 범위)"}
+SCOPE_RULE = {
+    "wide": "이번에는 모두 넓은 범위(scope wide): 나라·전국·세계 단위 통계, 순위·추이·지도.",
+    "narrow": "이번에는 모두 좁은 범위(scope narrow): 사람 vs 사람, 팀·브랜드·제품·도시 1:1 대결이나 특정 집단(20대만, 특정 직업만) 같은 작은 범위. matchup·versus 형식을 우선.",
+}
 STORIES = {"myth": "상식 깨기", "countdown": "순위 카운트다운", "timeline": "변화 타임라인", "map": "지도",
            "scale": "체감 환산", "versus": "대결", "classic": "기본"}
 TIER_COLORS = {"S": "#1677FF", "A": "#1FA2F5", "B": "#22C3E6", "C": "#2DD4BF", "D": "#7DD3C8", "E": "#A9B8CC"}
@@ -102,7 +108,85 @@ def _fmt(v, unit: str = "", like=None) -> str:
 
 # ---------- 아이콘 (얼굴·로고·국기·지역) ----------
 def _has_icons(items) -> bool:
-    return any(isinstance(it, dict) and (it.get("icon") or it.get("icon_path")) for it in items or [])
+    return any(isinstance(it, dict) and (it.get("icon") or it.get("icon_path") or it.get("photo_path")) for it in items or [])
+
+
+# ---------- 큰 사진 (비교 대상 실사진) ----------
+def _ok(path) -> bool:
+    return bool(path) and Path(str(path)).exists()
+
+
+@lru_cache(maxsize=64)
+def _photo_fit(path: str, w: int, h: int) -> Image.Image | None:
+    from PIL import ImageOps
+
+    try:
+        im = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    except Exception:  # noqa: BLE001
+        return None
+    return ImageOps.fit(im, (w, h), method=Image.Resampling.LANCZOS, centering=(0.5, 0.28))
+
+
+def _fade_mask(w: int, h: int, fade: float = 0.38, side: str = "") -> Image.Image:
+    """아래쪽(fade 비율만큼)이 투명해지는 마스크. side='l'/'r'이면 가운데 쪽 가장자리도 살짝 흐리게."""
+    m = Image.new("L", (w, h), 255)
+    dm = ImageDraw.Draw(m)
+    start = int(h * (1 - fade))
+    for y in range(start, h):
+        a = int(255 * (1 - ((y - start) / max(1, h - start)) ** 1.6))
+        dm.line((0, y, w, y), fill=a)
+    return m
+
+
+def photo_pair(spec: dict) -> list[dict] | None:
+    """표지에 좌우로 나눠 넣을 두 주인공 (matchup의 sides, versus의 items) — 둘 다 사진이 있을 때만."""
+    kind = spec.get("type")
+    two = (spec.get("sides") if kind == "matchup" else spec.get("items") if kind == "versus" else None) or []
+    two = [x for x in two[:2] if isinstance(x, dict)]
+    return two if len(two) == 2 and all(_ok(x.get("photo_path")) for x in two) else None
+
+
+def _photo_cover(img, d, spec: dict, y0: int, y1: int) -> bool:
+    """표지 위쪽에 실사진: 두 주인공이면 좌우 분할 + 가운데 VS, 하나면 꽉 찬 사진. 아래로 갈수록 배경에 스며든다."""
+    pair = photo_pair(spec)
+    h = y1 - y0
+    if pair:
+        gap = 10
+        w = (D.W - gap) // 2
+        for i, it in enumerate(pair):
+            ph = _photo_fit(str(it["photo_path"]), w, h)
+            if ph is None:
+                return False
+            x = 0 if i == 0 else w + gap
+            img.paste(ph, (x, y0), _fade_mask(w, h))
+            # 이름표
+            nf = D.font(FONT, "black", 50)
+            lab = str(it.get("label", ""))
+            while nf.getlength(lab) > w - 80 and nf.size > 26:
+                nf = D.font(FONT, "black", nf.size - 2)
+            tw = nf.getlength(lab) + 44
+            cx = x + w / 2
+            col = RED if i == 0 else "#0F9F8F"
+            d.rounded_rectangle((cx - tw / 2, y1 - 150, cx + tw / 2, y1 - 150 + nf.size + 30), radius=24, fill=col)
+            D.center_text(d, cx, y1 - 150 + 12, lab, nf, "white")
+        vs = D.font(FONT, "black", 60)
+        my = y0 + h * 0.48
+        d.ellipse((D.W / 2 - 70, my - 70, D.W / 2 + 70, my + 70), fill="white")
+        d.ellipse((D.W / 2 - 62, my - 62, D.W / 2 + 62, my + 62), fill=NAVY)
+        D.center_text(d, D.W / 2, my - vs.size * 0.66, "VS", vs, "white")
+        return True
+    cp = spec.get("cover_photo_path")
+    if _ok(cp):
+        ph = _photo_fit(str(cp), D.W, h)
+        if ph is None:
+            return False
+        img.paste(ph, (0, y0), _fade_mask(D.W, h, fade=0.45))
+        return True
+    return False
+
+
+def has_cover_photo(spec: dict) -> bool:
+    return bool(photo_pair(spec) or _ok(spec.get("cover_photo_path")))
 
 
 @lru_cache(maxsize=256)
@@ -135,11 +219,12 @@ def _icon_img(path: str, size: int) -> Image.Image | None:
 
 def _icon(img, d, it: dict, cx: float, cy: float, r: float, ring: str = "white", idx: int = 0) -> bool:
     """항목 아이콘을 원으로. 받은 이미지가 없으면 첫 글자 원. 아이콘 정보가 없으면 아무것도 안 그림."""
-    if not isinstance(it, dict) or not (it.get("icon") or it.get("icon_path")):
+    if not isinstance(it, dict) or not (it.get("icon") or it.get("icon_path") or it.get("photo_path")):
         return False
     r = int(r)
     d.ellipse((cx - r - 4, cy - r - 4, cx + r + 4, cy + r + 4), fill=ring)
-    pic = _icon_img(str(it["icon_path"]), 2 * r) if it.get("icon_path") and Path(str(it["icon_path"])).exists() else None
+    src = next((str(it[k]) for k in ("photo_path", "icon_path") if it.get(k) and Path(str(it[k])).exists()), "")
+    pic = _icon_img(src, 2 * r) if src else None
     if pic:
         img.paste(pic, (int(cx - r), int(cy - r)), pic)
         d.ellipse((cx - r, cy - r, cx + r, cy + r), outline=LINE, width=2)
@@ -600,6 +685,129 @@ def _versus(img, d, spec, box, shown: int, p: float) -> None:
             D.center_text(d, D.W / 2, y0 + 22, rt, bf, "white")
 
 
+
+# ---------- 1:1 스탯 대결 (좁은 범위: 사람 vs 사람, 브랜드 vs 브랜드, 도시 vs 도시) ----------
+def _row_vals(r: dict) -> list[float]:
+    out = []
+    for v in (r.get("values") or [0, 0])[:2]:
+        try:
+            out.append(float(v))
+        except (TypeError, ValueError):
+            out.append(0.0)
+    return (out + [0.0, 0.0])[:2]
+
+
+def matchup_winner(r: dict) -> int:
+    """행의 승자 0/1, 동점 -1. lower_better면 작은 쪽이 이김."""
+    a, b = _row_vals(r)
+    if a == b:
+        return -1
+    return int((a > b) == bool(r.get("lower_better")))
+
+
+def matchup_score(spec: dict, upto: int | None = None) -> tuple[int, int]:
+    rows = list(spec.get("rows") or [])[: upto if upto is not None else None]
+    w = [matchup_winner(r) for r in rows if not r.get("no_score")]
+    return w.count(0), w.count(1)
+
+
+def _fmt_row(v: float, r: dict, like) -> str:
+    dec = r.get("decimals")
+    if dec is None:
+        dec = len(str(like).split(".")[1]) if "." in str(like) else 0
+    return f"{v:,.{int(dec)}f}{r.get('unit', '')}"
+
+
+def _matchup(img, d, spec, box, shown: int, p: float) -> None:
+    """위: 두 주인공(아이콘·이름) + 가운데 스코어. 아래: 지표 행이 하나씩 열리며 이긴 쪽으로 막대가 뻗는다."""
+    sides = (list(spec.get("sides") or []) + [{}, {}])[:2]
+    rows = list(spec.get("rows") or [])[:7]
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) / 2
+    cols = [RED, "#0F9F8F"]
+    grads = [(SKY, RED), (MINT, "#0F9F8F")]
+    # 주인공
+    hr = 74
+    hy = y0 + hr + 6
+    nf = D.font(FONT, "black", 46)
+    for i, s in enumerate(sides):
+        sx = x0 + 130 if i == 0 else x1 - 130
+        if not _icon(img, d, s, sx, hy, hr, ring=cols[i], idx=i):
+            d.ellipse((sx - hr, hy - hr, sx + hr, hy + hr), fill=cols[i])
+            ch = str(s.get("label", "?"))[:1] or "?"
+            D.center_text(d, sx, hy - hr * 0.64, ch, D.font(FONT, "black", hr), "white")
+        lab = str(s.get("label", ""))
+        ff = nf
+        while ff.getlength(lab) > 300 and ff.size > 24:
+            ff = D.font(FONT, "black", ff.size - 2)
+        D.center_text(d, sx, hy + hr + 14, lab, ff, INK)
+        if s.get("sub"):
+            D.center_text(d, sx, hy + hr + 20 + ff.size, str(s["sub"]), D.font(FONT, "bold", 26), SUB)
+    total = len(rows)
+    a, b = matchup_score(spec, upto=shown if shown < total else total)
+    if shown >= total and total:
+        sf = D.font(FONT, "black", 92)
+        txt = f"{a} : {b}"
+        w = sf.getlength(txt)
+        # 이긴 쪽 숫자만 색
+        lx = cx - w / 2
+        for k, part in enumerate([str(a), " : ", str(b)]):
+            col = INK if k == 1 else (cols[0] if k == 0 and a > b else cols[1] if k == 2 and b > a else "#9AA3B0")
+            d.text((lx, hy - sf.size * 0.66), part, font=sf, fill=col)
+            lx += sf.getlength(part)
+        D.center_text(d, cx, hy + 52, "SCORE", D.font(FONT, "black", 26), SUB)
+    else:
+        vs = D.font(FONT, "black", 50)
+        d.ellipse((cx - 56, hy - 56, cx + 56, hy + 56), fill=NAVY)
+        D.center_text(d, cx, hy - vs.size * 0.66, "VS", vs, "white")
+    # 지표 행
+    top = hy + hr + 110
+    rh = min(124, (y1 - top) / max(1, total))
+    half = (x1 - x0) / 2
+    pill_w = 210
+    bar_max = half - pill_w / 2 - 20
+    vf = D.font(FONT, "black", int(min(44, rh * 0.38)))
+    lf = D.font(FONT, "black", int(min(30, rh * 0.26)))
+    for i, r in enumerate(rows):
+        y = top + i * rh
+        my = y + rh / 2
+        vals = _row_vals(r)
+        on = i < shown
+        q = (p if i == shown - 1 else 1.0) if on else 0.0
+        e = _ease(q)
+        win = matchup_winner(r)
+        bh = rh * 0.62
+        # 배경 트랙
+        d.rounded_rectangle((x0, my - bh / 2, x1, my + bh / 2), radius=int(bh / 2), fill="#EEF1F5")
+        vmax = max(vals) or 1
+        for k in (0, 1):
+            if not on:
+                continue
+            frac = vals[k] / vmax if not r.get("lower_better") else (min(vals) or 1) / (vals[k] or 1)
+            w = max(bh, bar_max * max(0.12, frac) * e)
+            if k == 0:
+                bx = (cx - pill_w / 2 - w, my - bh / 2, cx - pill_w / 2 + bh, my + bh / 2)
+            else:
+                bx = (cx + pill_w / 2 - bh, my - bh / 2, cx + pill_w / 2 + w, my + bh / 2)
+            if win == k:
+                D.paste_gradient_rounded(img, bx, *(grads[k] if k == 1 else grads[k][::-1]), int(bh / 2))
+            else:
+                d.rounded_rectangle(bx, radius=int(bh / 2), fill=BAR if win != -1 else "#C7D2E0")
+            vt = _fmt_row(vals[k] * (e if not r.get("lower_better") else 1), r, (r.get("values") or [0, 0])[k])
+            fc = "white" if win == k else NAVY
+            if k == 0:
+                d.text((x0 + 26, my - vf.size * 0.62), vt, font=vf, fill=fc if w > vf.getlength(vt) + 60 else NAVY)
+            else:
+                d.text((x1 - 26 - vf.getlength(vt), my - vf.size * 0.62), vt, font=vf, fill=fc if w > vf.getlength(vt) + 60 else NAVY)
+        # 가운데 지표 이름
+        d.rounded_rectangle((cx - pill_w / 2, my - bh / 2 - 4, cx + pill_w / 2, my + bh / 2 + 4), radius=int(bh / 2), fill=NAVY if on else "#C3C9D3")
+        lab = str(r.get("label", ""))
+        ff = lf
+        while ff.getlength(lab) > pill_w - 24 and ff.size > 18:
+            ff = D.font(FONT, "black", ff.size - 2)
+        D.center_text(d, cx, my - ff.size * 0.64, lab, ff, "white")
+
+
 def _person(d, x, y, s, col) -> None:
     hr = s * 0.2
     d.ellipse((x - hr, y, x + hr, y + hr * 2), fill=col)
@@ -763,6 +971,8 @@ def steps_of(spec: dict) -> int:
         return min(2, len(spec.get("items") or []))
     if kind == "tree":
         return len([n for n in spec.get("nodes") or [] if n.get("label")][:14])
+    if kind == "matchup":
+        return min(7, len(spec.get("rows") or []))
     return len(spec.get("items") or [])
 
 
@@ -1097,7 +1307,8 @@ def render_takeaway(spec: dict, handle: str, logo: str = "") -> Image.Image:
 
 
 CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "line": _line,
-          "donut": _donut, "versus": _versus, "picto": _picto, "map": _map, "tree": _tree}
+          "donut": _donut, "versus": _versus, "picto": _picto, "map": _map, "tree": _tree,
+          "matchup": _matchup}
 
 
 FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대로, 릴스는 세이프존 안에 붙임)
@@ -1115,6 +1326,29 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
     _header(img, d, spec, logo)
     # 헤드라인
     lines = str(spec.get("hook") or spec.get("title", "")).split("\n")
+    if hook_only and has_cover_photo(spec):
+        _photo_cover(img, d, spec, 118, 720)
+        _header(img, d, spec, logo)   # 사진 위로 머리줄 다시
+        hf = _headline_font(lines, 104, D.W - 2 * M)
+        lh = hf.size * 1.14
+        y = 726
+        mask = mask_words(spec) if curiosity else None
+        for ln in lines:
+            _rich(d, D.W / 2, y, ln, hf, mask=mask, img=img)
+            y += lh
+        if spec.get("subtitle"):
+            sf = D.font(FONT, "bold", 40)
+            D.center_text(d, D.W / 2, y + 18, str(spec["subtitle"]), sf, "#30353D")
+            y += 18 + 40
+        kind = {"versus": "대결 공개", "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), "데이터 공개")
+        pf = D.font(FONT, "black", 40)
+        w = pf.getlength(kind) + 86
+        y = min(y, height - 270)
+        D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 34, D.W / 2 + w / 2, y + 106), RED, MINT, 36)
+        d.polygon([(D.W / 2 - w / 2 + 32, y + 54), (D.W / 2 - w / 2 + 32, y + 86), (D.W / 2 - w / 2 + 58, y + 70)], fill="white")
+        d.text((D.W / 2 - w / 2 + 70, y + 46), kind, font=pf, fill="white")
+        _footer(d, spec, handle, height)
+        return img
     if hook_only:
         hf = _headline_font(lines, 132, D.W - 2 * M)
         lh = hf.size * 1.18
@@ -1129,7 +1363,7 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
             sf = D.font(FONT, "bold", 44)
             D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
             y += 40 + 44
-        hook_icons = [it for it in (spec.get("items") or spec.get("nodes") or []) if _has_icons([it])][:5]
+        hook_icons = [it for it in (spec.get("items") or spec.get("nodes") or spec.get("sides") or []) if _has_icons([it])][:5]
         hook_icons.sort(key=lambda it: str(it.get("label", "")))  # 순위 순서대로 보여주면 답이 드러나서 가나다순
         if hook_icons:
             r = 58
@@ -1140,7 +1374,8 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
                 _icon(img, d, it, sx + k * step_x, y + 70 + r, r, idx=k)
             y += 2 * r + 50
         kind = {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
-                "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개", "tree": "구조 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
+                "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개", "tree": "구조 공개",
+                "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)
         w = pf.getlength(kind) + 90
         D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), RED, MINT, 40)
@@ -1182,6 +1417,12 @@ def _footer(d, spec, handle, height: int = D.CANVAS_H) -> None:
     lines = D.wrap("출처: " + src, ff, 700)[:2]
     if spec.get("note"):
         lines = D.wrap("※ " + str(spec["note"]), ff, 700)[:1] + lines
+    credits = [c for c in spec.get("photo_credits") or [] if c]
+    if credits:
+        lines = lines[-2:]
+        cf = D.font(FONT, "regular", 18)
+        ct = D.wrap("사진: " + " · ".join(c.replace("사진: ", "", 1) for c in credits), cf, 700)[:1]
+        D.text_block(d, (M, height - 148), ct, cf, "#9AA3B0", spacing=1.2)
     D.text_block(d, (M, height - 120), lines, ff, "#6B7280", spacing=1.3)
     hf = D.font(FONT, "black", 28)
     d.text((D.W - 130 - hf.getlength(handle), height - 90), handle, font=hf, fill=NAVY)  # 오른쪽 끝은 릴스 버튼 자리
@@ -1198,14 +1439,53 @@ class FactualConcept(SpecConcept):
 
     def post_from(self, pid: str, d: dict) -> Post:
         post = super().post_from(pid, d)
-        self.attach_icons(post.extra.get("spec", {}), only_local=self.sample)
+        spec = post.extra.get("spec", {})
+        if self.account.options.get("photos", True):
+            self.attach_photos(spec)
+            credits = spec.get("photo_credits") or []
+            if credits and "사진:" not in post.caption:
+                post.caption = post.caption.rstrip() + "\n" + "\n".join(credits)
+        self.attach_icons(spec, only_local=self.sample)
         return post
+
+    def attach_photos(self, spec: dict) -> None:
+        """비교 대상의 실사진(사람·제품·브랜드·장소)을 받는다: 표지 좌우 분할·원형 아이콘에 쓰인다.
+        항목의 "photo"(없으면 "icon"이 wiki:일 때 그 이름), 표지 한 장은 spec["cover_photo"]."""
+        from instagen.core.images import photos
+
+        cache = self.account.dir / "photo_cache"
+        targets: list[tuple[dict, str, str]] = []
+        kind = spec.get("type")
+        pair = (spec.get("sides") if kind == "matchup" else spec.get("items") if kind == "versus" else None) or []
+        for it in pair[:2]:
+            if isinstance(it, dict):
+                ref = it.get("photo") or (it.get("icon") if str(it.get("icon", "")).startswith("wiki:") else "")
+                if ref:
+                    targets.append((it, "photo_path", str(ref)))
+        if spec.get("cover_photo"):
+            targets.append((spec, "cover_photo_path", str(spec["cover_photo"])))
+        credits: list[str] = list(spec.get("photo_credits") or [])
+        got = 0
+        for holder, key, ref in targets:
+            if _ok(holder.get(key)):
+                continue
+            asset = photos.fetch(ref, cache)
+            if asset and asset.path:
+                holder[key] = asset.path
+                got += 1
+                line = asset.credit_line().replace("wikipedia", "위키백과")
+                if line and line not in credits:
+                    credits.append(line)
+        if credits:
+            spec["photo_credits"] = credits
+        if targets:
+            self.log(f"사진 {got}/{len(targets)}장 받음" + (" (못 찾은 건 원형 아이콘·글자로 표시)" if got < len(targets) else ""))
 
     def attach_icons(self, spec: dict, only_local: bool = False) -> None:
         """항목·노드의 icon(flag:kr / wiki:이름) → 작은 이미지를 받아 icon_path에 적는다. 계정 폴더에 캐시."""
         from instagen.core.images import icons
 
-        groups = [spec.get("items") or [], spec.get("nodes") or [],
+        groups = [spec.get("items") or [], spec.get("nodes") or [], spec.get("sides") or [],
                   ((spec.get("act2") or {}).get("chart") or {}).get("items") or []]
         groups += [t.get("items") or [] for t in spec.get("tiers") or []]
         n = ok = 0
@@ -1242,8 +1522,23 @@ class FactualConcept(SpecConcept):
             except Exception:  # noqa: BLE001
                 continue
         cats = list(dict.fromkeys(c for c in cats if c))[:8]
+        mode = str(self.account.options.get("scope", "mix"))
+        if mode in SCOPE_RULE:
+            rule = SCOPE_RULE[mode]
+        else:   # 섞기: 최근 게시물 범위를 보고 반대쪽으로
+            scopes: list[str] = []
+            for b in self.account.batches()[:10]:
+                try:
+                    scopes += [p["extra"]["spec"].get("scope", "") for p in load_json(b / "posts.json")["posts"]]
+                except Exception:  # noqa: BLE001
+                    continue
+            scopes += [p.extra.get("spec", {}).get("scope", "") for p in (self.load() if self.posts_path.exists() else [])]
+            last = [x for x in scopes if x in ("wide", "narrow")][-1:] or ["wide"]
+            rule = ("넓은 범위와 좁은 범위를 섞되, 직전 게시물이 넓은 범위였으니 이번 첫 편은 좁은 범위(scope narrow: 1:1 대결·작은 집단)로."
+                    if last[0] == "wide" else
+                    "넓은 범위와 좁은 범위를 섞되, 직전 게시물이 좁은 범위였으니 이번 첫 편은 넓은 범위(scope wide)로.")
         return {"recent_story": ", ".join(STORIES.get(x, x) for x in seen) or "(없음)",
-                "recent_cat": ", ".join(cats) or "(없음)"}
+                "recent_cat": ", ".join(cats) or "(없음)", "scope_rule": rule}
 
     def card_paths(self, post: Post) -> list[Path]:
         """[완성 화면 4:5 = 피드 게시물, 릴스 커버(훅 화면) 4:5]"""
@@ -1257,7 +1552,7 @@ class FactualConcept(SpecConcept):
     @property
     def curiosity(self) -> bool:
         """설정의 '궁금증 설정' 체크: 표지 헤드라인의 결과 숫자를 네모로 가림."""
-        return bool(self.account.options.get("curiosity", False))
+        return bool(self.account.options.get("curiosity", True))
 
     def reel_version(self) -> str:
         return f"{super().reel_version()}-{'q' if self.curiosity else 'n'}"
@@ -1282,7 +1577,7 @@ def _timing(spec: dict) -> tuple[bool, float, float]:
     guess = bool((spec.get("guess") or {}).get("choices"))
     n = max(1, steps_of(spec))
     kind = spec.get("type")
-    step = LINE_STEP_SEC if kind in ("line", "versus", "donut", "picto") else STEP_SEC
+    step = LINE_STEP_SEC if kind in ("line", "versus", "donut", "picto", "matchup") else STEP_SEC
     if kind == "map":
         step = 0.32
     if kind == "tree":

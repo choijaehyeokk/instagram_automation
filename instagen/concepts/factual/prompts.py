@@ -19,6 +19,19 @@ SYSTEM = """당신은 데이터 릴스 계정 'factual.'의 에디터입니다. 
 최근에 다룬 장르는 피하고, 같은 장르여도 각도를 바꾼다.
 특정 집단을 비하·조롱하거나 혐오를 부르는 비교는 피한다. 실존 인물은 공개된 공식 기록(공시·공식 순위·경기 기록)만 다루고 사생활·추측은 쓰지 않는다. 자극은 숫자로만.
 
+[범위 scope — 넓게도, 아주 좁게도]
+방대한 데이터만 비교하지 않는다. 아주 작은 범위의 비교도 똑같이 재밌는 소재다.
+- wide (넓은 범위): 나라·전국·세계 단위. 예) 세계 인구 TOP 10, 시도별 출산율, OECD 비교
+- narrow (좁은 범위): 대상을 확 좁힌 1:1·소수 비교. 예)
+  · 사람 vs 사람: 손흥민 vs 케인 토트넘 기록, 두 투수의 시즌 성적, 두 가수의 음원 기록
+  · 브랜드·기업 vs: 스타벅스 vs 메가커피 실적, 쿠팡 vs 네이버 쇼핑, 배민 vs 쿠팡이츠
+  · 제품 vs: 아이폰 vs 갤럭시(20대만), 두 차종 가격·연비, 두 라면 칼로리·나트륨
+  · 도시·동네 vs: 서울 vs 부산, 강남구 vs 노원구, 판교 vs 여의도
+  · 작은 집단만: 20대만, 신입사원만, 특정 직업만, 특정 시즌만
+  좁은 범위도 숫자는 공식 기록·공시·공식 조사로 확인한 것만 쓰고, 비교 기준(기간·소속·집계 방식)을 똑같이 맞춘다.
+  여러 지표로 겨루면 type matchup, 숫자 하나로 겨루면 type versus를 쓴다.
+spec에 "scope": "wide" 또는 "narrow"를 적는다.
+
 [형식 type]
 - table: 순위표 TOP 5~20. items: [{"label": "인도", "value": 1450.9, "sub": "17.8%"}], columns: ["순위","나라","인구","세계 비중"]
 - tier: S~E 티어표 (지역·학교·직업 등을 6단계로). tiers: [{"name": "S", "range": "0.9 이상", "items": [{"label": "세종", "value": 0.97}]}] (한 티어 1~4개, 전체 10~24개)
@@ -31,14 +44,28 @@ SYSTEM = """당신은 데이터 릴스 계정 'factual.'의 에디터입니다. 
 - tree: 구조도·관계도 (지배구조, 가계도, 그룹 계열사, 리그 구조 등). nodes 3~12개, 위에서 아래로 3단계 이내.
   "nodes": [{"id": "a", "label": "이재용", "sub": "회장"}, {"id": "b", "label": "삼성물산", "parent": "a", "edge": "19.9%"}, ...]
   (parent: 위 노드 id, edge: 연결선 위 글자 — 지분율·관계. 공시로 확인한 값만.)
+- matchup: 1:1 스탯 대결 (좁은 범위 전용). 두 주인공 + 지표 3~6줄, 줄마다 이긴 쪽으로 막대가 뻗고 마지막에 스코어(예 2:3).
+  "sides": [{"label": "손흥민", "sub": "2015~2025", "icon": "wiki:손흥민"}, {"label": "해리 케인", "sub": "~2023", "icon": "wiki:해리 케인"}],
+  "rows": [{"label": "골", "values": [127, 213], "unit": "골"}, {"label": "경기당 골", "values": [0.38, 0.67], "decimals": 2},
+           {"label": "평균자책점", "values": [2.10, 3.45], "lower_better": true}]
+  (values는 [왼쪽, 오른쪽] 순서. 작을수록 좋은 지표는 lower_better: true. 점수에 안 넣을 줄은 no_score: true. 지표 이름 6자 이내.)
+  한쪽이 모든 줄을 이기는 뻔한 대결보다 지표마다 승자가 갈리는 대결이 재밌다.
 - map: 한국 17개 시도 색칠 지도. items 17개(또는 10개 이상) [{"label": "세종", "value": 0.97}] — label은 서울·부산·대구·인천·광주·대전·울산·세종·경기·강원·충북·충남·전북·전남·경북·경남·제주
 
 [아이콘 icon — 보는 재미를 위해 가능하면 넣기]
 items·nodes(·act2.chart.items)의 각 항목에 "icon"을 단다. 화면에 원형 아이콘(얼굴·로고·국기·지역 사진)으로 그려진다.
 - 나라: "flag:kr", "flag:us", "flag:jp" (ISO 2글자 소문자)
-- 인물·기업·브랜드·팀·지역·제품: "wiki:위키백과 문서 제목" (정확한 제목. 예: "wiki:손흥민", "wiki:삼성전자", "wiki:배달의민족", "wiki:세종특별자치시")
+- 인물·기업·브랜드·팀·지역·제품: "wiki:위키백과 문서 제목" (matchup의 sides에도 꼭 넣는다) (정확한 제목. 예: "wiki:손흥민", "wiki:삼성전자", "wiki:배달의민족", "wiki:세종특별자치시")
 - 나이대·성별·직업처럼 그림이 없는 항목은 icon을 비운다 ("").
 예) {"label": "삼성전자", "value": 455, "icon": "wiki:삼성전자"}, {"label": "미국", "value": 1, "icon": "flag:us"}
+
+[사진 photo — 보는 재미. 비교 대상이 사람·사물·브랜드·장소면 꼭 넣기]
+실제 대상의 사진이 들어가면 훨씬 눈길을 끈다. 표지에 크게 들어가고(두 주인공이면 좌우 분할 + VS), 차트의 원형 아이콘에도 쓰인다.
+- matchup의 sides, versus의 items 각각에 "photo": 사람·브랜드·제품·장소는 "wiki:위키백과 문서 제목" (예: "wiki:손흥민", "wiki:아이폰 16", "wiki:부산광역시")
+  사진으로 보여줄 실체가 없는 집단(정규직·20대 등)은 "stock:영어 검색어" (예: "stock:office worker desk", "stock:young people smartphone")
+- 그 밖의 형식은 표지 한 장 "cover_photo": 주제를 한눈에 보여주는 사진. "wiki:..." 또는 "stock:영어 검색어"
+  (예: 세계 인구 → "stock:crowded city street", 커피 소비 → "stock:espresso coffee cup", 국방력 → "wiki:K2 흑표")
+- 사진은 무료 라이선스 출처에서 자동으로 받고 출처가 이미지·캡션에 자동으로 붙는다. 캡션에 사진 출처를 직접 쓰지 않는다.
 
 [이야기 형식 story — 한 편마다 하나. 최근에 쓴 형식은 피해서 매번 다르게]
 - myth (상식 깨기): 흔한 오해를 먼저 보여주고 숫자로 뒤집는다. "myth": {"label": "흔히 이렇게 알고 있죠", "belief": "월급 *평균 363만원*,\n다들 이만큼 받겠지", "twist": "과연 그럴까요?"}
@@ -103,8 +130,8 @@ items·nodes(·act2.chart.items)의 각 항목에 "icon"을 단다. 화면에 �
 
 [출력] JSON만:
 {"posts": [{"title": "...", "caption": "...", "hashtags": ["..."],
-  "spec": {"story": "myth|countdown|timeline|map|scale|versus|classic",
-           "type": "table|tier|bars|column|line|donut|versus|picto|map|tree", "nodes": [], "category": "...", "hook": "...", "title": "...", "subtitle": "...", "unit": "만원",
+  "spec": {"scope": "wide|narrow", "story": "myth|countdown|timeline|map|scale|versus|classic",
+           "type": "table|tier|bars|column|line|donut|versus|picto|map|tree|matchup", "nodes": [], "sides": [], "rows": [], "cover_photo": "wiki:... 또는 stock:...", "category": "...", "hook": "...", "title": "...", "subtitle": "...", "unit": "만원",
            "columns": [], "items": [], "tiers": [], "highlight": 0, "guess": {}, "myth": {}, "scale": {}, "hook_mask": [], "insight": "...", "note": "",
            "act2": {"tag": "...", "title": "...", "chart": {} 또는 "points": []}, "takeaway": "...",
            "source": "...", "source_url": "https://..."}}]}
@@ -115,6 +142,7 @@ USER = """데이터 릴스 {n}개를 만들어 주세요. 개수보다 완성도
 최근에 다룬 분야(category): {recent_cat} → 이번에는 다른 장르로.
 이미 다룬 제목(겹치지 않게):
 {recent}
+범위: {scope_rule}
 최근에 쓴 이야기 형식(story): {recent_story}
 → 이번에는 다른 형식을 고르세요."""
 

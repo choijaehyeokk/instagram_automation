@@ -77,9 +77,12 @@ class Post:
     def slide_count(self) -> int:
         return 1 + len(self.slides)
 
-    def full_caption(self) -> str:
-        tags = " ".join(t if t.startswith("#") else f"#{t}" for t in self.hashtags)
-        parts = [self.caption.strip()]
+    def full_caption(self, share: str = "") -> str:
+        """본문 + (공유·댓글 한 줄) + 사진 출처 + 해시태그(최대 5개 — 인스타그램 제한)."""
+        from instagen.core.growth import cap_hashtags, place_line
+
+        tags = " ".join(cap_hashtags(self.hashtags))
+        parts = [place_line(self.caption.strip(), self.concept, share)]
         credit = self.image.credit_line()
         if credit:
             parts.append(credit)

@@ -84,6 +84,9 @@ class SpecConcept(Concept):
                 posts.append(self.post_from(f"{len(posts) + 1:02d}", d))
             self.save(posts)
             return posts
+        from instagen.core import posted
+
+        hist = posted.history(self.account, log=self.log)
         posts = self.load()
         start = len(posts)
         calls, max_calls = 0, -(-count // self.chunk) + 2
@@ -95,13 +98,15 @@ class SpecConcept(Concept):
             self.log(f"{k0 if n == 1 else f'{k0}~{k0 + n - 1}'}번째 작성 중… (API {calls}회째)"
                      + (f" 주제: {topic}" if topic else ""))
             recent_list = self._recent() + [k for p in posts for k in self.dedupe_keys(asdict(p))]
-            recent = "\n".join(f"- {r}" for r in recent_list[-150:]) or "- (없음)"
-            items = self._llm_posts(self.USER.format(n=n, topic=topic or "(자유, 분야를 골고루)", recent=recent,
-                                                     **self.prompt_vars(n, topic)), self.web_search) or []
+            recent = ("\n".join(f"- {r}" for r in recent_list[-150:]) or "- (없음)") + posted.prompt_block(hist)
+            ask = n + (2 if hist else 0)   # 이미 올린 게 있으면 후보를 조금 더 받아 비교해서 고른다
+            items = self._llm_posts(self.USER.format(n=ask, topic=topic or "(자유, 분야를 골고루)", recent=recent,
+                                                     **self.prompt_vars(ask, topic)), self.web_search) or []
             got = len(items)
-            items = self.filter_items(items, self._recent(10_000) + recent_list)[:n]
+            items = self.filter_items(items, self._recent(10_000) + recent_list)
+            items = posted.rank_by_novelty(items, lambda d: " ".join(self.dedupe_keys(d)), hist, self.log)[:n]
             if got > len(items):
-                self.log(f"이전 게시물과 비슷한 {got - len(items)}개는 뺐어요.")
+                self.log(f"후보 {got}개 중 이전 게시물과 덜 겹치는 {len(items)}개를 골랐어요.")
             for d in items:
                 posts.append(self.post_from(f"{len(posts) + 1:02d}", d))
             self.save(posts)
@@ -164,7 +169,7 @@ class SpecConcept(Concept):
         paths[0].parent.mkdir(parents=True, exist_ok=True)
         for img, path in zip(self.frames(post), paths):
             img.convert("RGB").save(path, optimize=True)
-        (paths[0].parent / f"{post.id}_caption.txt").write_text(post.full_caption(), encoding="utf-8")
+        (paths[0].parent / f"{post.id}_caption.txt").write_text(self.caption_text(post), encoding="utf-8")
         return paths[0]
 
     def scenes(self, post: Post) -> list:
