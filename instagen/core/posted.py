@@ -55,7 +55,9 @@ def similarity(a: str, b: str) -> float:
         return 0.0
     g = len(ga & gb) / min(len(ga), len(gb))
     wa, wb = _words(a), _words(b)
-    w = len(wa & wb) / min(len(wa), len(wb)) if wa and wb else 0.0
+    common = len(wa & wb)
+    # 핵심어가 2개 이상 겹쳐야 '같은 주제'로 본다 (만든다·10년 같은 흔한 한 단어 겹침은 약하게)
+    w = (common / min(len(wa), len(wb)) if common >= 2 else common / max(len(wa), len(wb))) if wa and wb else 0.0
     return max(g * 0.85, w)
 
 

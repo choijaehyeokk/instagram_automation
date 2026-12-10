@@ -694,4 +694,6 @@ def test_posted_history_lowers_similar(A, tmp_path):
     assert ranked[0] == "세계에서 커피를 가장 많이 마시는 나라"
     assert set(ranked[1:]) == {items[0], items[2]}
     assert posted.similarity("손흥민 vs 케인 득점", "스타벅스 vs 메가커피 매출") < posted.SIMILAR
+    assert posted.similarity("매너가 사람을 만든다", "아무도 모르는 밤이, 모두가 아는 나를 만든다") < posted.SIMILAR
+    assert posted.similarity("안세영 57연승 질주, 시즌 12승", "안세영, 왕중왕전 첫판 완승 시즌 12승 정조준") >= posted.SIMILAR
     assert "이미 올린" in posted.prompt_block(hist)
