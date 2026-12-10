@@ -241,7 +241,7 @@ def test_reel_timing(tmp_path):
     import imageio_ffmpeg
 
     n, _ = imageio_ffmpeg.count_frames_and_secs(str(out))
-    assert n == int(2.0 * FPS) + 2 * int(4.0 * FPS)
+    assert n == int(3.0 * FPS) + 2 * int(4.0 * FPS)  # 표지 3초(움직임) + 카드 4초씩
 
 
 def test_mindset_black_reel_set(A):
@@ -624,3 +624,58 @@ def test_mindset_reel_pick_lines():
     out = pick_lines(data, 2)
     assert out == ["핑계는 많았다.\n결과는 없었다.", "기분은 사정이고,\n할 일은 의무다."]   # 점수순으로 고르되 원래 순서 유지
     assert pick_lines({"lines": ["힘내자", "할 일은 의무다"]}, 5) == ["할 일은 의무다"]
+
+
+# ---------- 조회수 공통 규칙 (growth) ----------
+def test_growth_hashtags_capped_and_share_line():
+    from instagen.core.growth import cap_hashtags, place_line, share_line
+    from instagen.core.models import Post
+
+    assert cap_hashtags(["a", "#b", "#B", "c", "d", "e", "f", "g"]) == ["#a", "#b", "#c", "#d", "#e"]
+    p = Post(id="01", concept="news", headline="h", caption="본문입니다.", hashtags=[f"#t{i}" for i in range(12)])
+    cap = p.full_caption(share=share_line("news", "01"))
+    assert cap.count("#") == 5
+    assert share_line("news", "01") in cap and cap.index(share_line("news", "01")) < cap.index("#t0")
+    assert share_line("news", "01", enabled=False) == ""
+    # 퀴즈형: 정답 줄 위에 댓글 유도 + 여백
+    q = place_line("[문제] ?\n\n정답: 41\n풀이", "timeattack", "정답을 댓글로")
+    assert q.index("정답을 댓글로") < q.index("정답: 41")
+
+
+def test_growth_hanja_and_schedule():
+    from datetime import datetime
+
+    from instagen.core.growth import hanja_to_hangul, schedule
+    from instagen.core.storage import KST
+
+    assert hanja_to_hangul("삼성전자, 美 냉각기업") == "삼성전자, 미국 냉각기업"
+    assert hanja_to_hangul("與野 합의") == "여당야당 합의"
+    assert hanja_to_hangul("한글만") == "한글만"
+    now = datetime(2026, 12, 10, 20, 0, tzinfo=KST)
+    at = schedule(5, "news", {}, now)
+    assert at[0] == datetime(2026, 12, 10, 21, 0, tzinfo=KST)
+    assert len({a.date() for a in at}) >= 2 and all(b > a for a, b in zip(at, at[1:]))
+    assert min((b - a).total_seconds() for a, b in zip(at, at[1:])) >= 3 * 3600
+
+
+def test_news_reel_cover_moves(tmp_path):
+    import imageio_ffmpeg
+    import numpy as np
+    from PIL import Image
+
+    from instagen.core.reels import make_reel
+
+    cards = []
+    for i, col in enumerate([(200, 30, 30), (30, 30, 200)]):
+        im = Image.new("RGB", (1080, 1350), col)
+        for x in range(0, 1080, 60):  # 무늬가 있어야 확대가 프레임 차이로 보인다
+            im.paste((255, 255, 255), (x, 0, x + 6, 1350))
+        p = tmp_path / f"{i}.png"
+        im.save(p)
+        cards.append(p)
+    out = make_reel(cards, tmp_path / "r.mp4", durs=[1.0, 1.0])
+    reader = imageio_ffmpeg.read_frames(str(out))
+    meta = next(reader)
+    frames = [np.frombuffer(f, dtype=np.uint8) for _, f in zip(range(20), reader)]
+    assert meta["size"] == (1080, 1920)
+    assert np.abs(frames[0].astype(int) - frames[15].astype(int)).mean() > 0.5  # 표지가 정지 화면이 아니다

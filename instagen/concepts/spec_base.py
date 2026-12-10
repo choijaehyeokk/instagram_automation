@@ -164,7 +164,7 @@ class SpecConcept(Concept):
         paths[0].parent.mkdir(parents=True, exist_ok=True)
         for img, path in zip(self.frames(post), paths):
             img.convert("RGB").save(path, optimize=True)
-        (paths[0].parent / f"{post.id}_caption.txt").write_text(post.full_caption(), encoding="utf-8")
+        (paths[0].parent / f"{post.id}_caption.txt").write_text(self.caption_text(post), encoding="utf-8")
         return paths[0]
 
     def scenes(self, post: Post) -> list:

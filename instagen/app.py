@@ -176,6 +176,21 @@ def save_style(**changes) -> None:
     acc.save()
 
 
+def growth_settings(o: dict, concept: str) -> None:
+    """조회수 관련 공통 설정: 공유·댓글 한 줄, 업로드 시간."""
+    from instagen.core.growth import SHARE_LINES, slots_for
+
+    st.markdown("**조회수 설정**")
+    o["share_line"] = st.checkbox("캡션 끝에 공유·댓글 한 줄 넣기", bool(o.get("share_line", False)),
+                                  help="예) " + " / ".join(SHARE_LINES.get(concept, [])[:2]) +
+                                       " — DM 공유·댓글은 처음 보는 사람에게 퍼뜨릴지 정하는 가장 큰 신호예요. "
+                                       "저장·팔로우를 조르는 문구는 넣지 않아요.")
+    slots = st.text_input("업로드 시간 (KST, 쉼표로)", ", ".join(slots_for(concept, o)),
+                          help="저장할 때 '업로드_시간표.txt'를 만들어 고른 게시물을 이 시간에 하루씩 나눠 배치해요. "
+                               "한 번에 몰아 올리면 서로 노출을 나눠 먹어요.")
+    o["slots"] = [x.strip() for x in slots.split(",") if x.strip()]
+
+
 def spec_settings(acc) -> None:
     """factual / 상식평가원 / 타임어택 계정 설정 (디자인은 프로필 무드에 맞춰 고정)."""
     s, o = acc.spec, dict(acc.options)
@@ -194,12 +209,13 @@ def spec_settings(acc) -> None:
         o["levels"] = st.multiselect("난이도 (비우면 전체)", TA_LEVELS, default=[x for x in o.get("levels", []) if x in TA_LEVELS],
                                      format_func=lambda k: f"{tier_label(k)} ({TIERS[k][2]}초)")
     if acc.concept == "factual":
-        o["curiosity"] = st.checkbox("궁금증 설정", value=bool(o.get("curiosity", False)),
-                                     help="체크하면 표지 헤드라인의 결과 숫자를 네모(?)로 가려서 궁금하게 만들어요. "
+        o["curiosity"] = st.checkbox("궁금증 설정", value=bool(o.get("curiosity", True)),
+                                     help="체크하면(기본) 표지 헤드라인의 결과 숫자를 네모(?)로 가려서 궁금하게 만들어요. 첫 화면에 답이 보이면 끝까지 볼 이유가 없어요. "
                                           "헤드라인이 이미 질문이면 그대로 둬요. 체크를 풀면 지금처럼 숫자가 보여요.")
     if acc.concept == "quiz":
         o["round_start"] = st.number_input("회차 시작 번호 (다음에 만들 회차)", 1, 9999, int(o.get("round_start", 1)),
                                            help="여기부터 번호를 매기고, 만들고 나면 다음 번호로 자동으로 넘어가요.")
+    growth_settings(o, acc.concept)
     copy_tone = st.text_area("스타일 샘플 (글 톤 예시, 선택)", s.copy_tone, height=100)
     st.caption("디자인은 프로필 무드에 맞춘 전용 템플릿을 씁니다 (factual: 흰·하늘 데이터 카드, "
                "상식평가원: 크림 시험지, 타임어택: 네온 보라).")
@@ -377,6 +393,7 @@ with st.sidebar:
                                             default=[t for t in o.get("types", []) if t in BY_KEY],
                                             format_func=lambda k: f"{BY_KEY[k].name} ({BY_KEY[k].label})")
                 o["vary_layout"] = st.checkbox("Type마다 레이아웃 다르게", bool(o.get("vary_layout", True)))
+            growth_settings(o, acc.concept)
 
             st.markdown("**로고 설정**")
             name = st.text_input("계정 이름", acc.name)
@@ -915,7 +932,7 @@ for row in range(0, len(posts), COLS):
                         tcol.image(sp, use_container_width=True)
 
             st.markdown("생성된 본문 (캡션)")
-            st.code(p.full_caption(), language=None, wrap_lines=True, height=160)
+            st.code(c.caption_text(p), language=None, wrap_lines=True, height=160)
 
             reel = c.reel_path(p)
             if reel.exists():

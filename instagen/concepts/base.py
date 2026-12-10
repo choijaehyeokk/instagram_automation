@@ -57,6 +57,23 @@ class Concept(ABC):
     def label_for(self, post: Post) -> str:
         return ""
 
+    @staticmethod
+    def _printable(post: Post) -> Post:
+        """카드에 찍히는 글자의 한자(美·中·與 …)를 한글로 — 카드 글꼴에 한자가 없어 □로 깨진다."""
+        from dataclasses import replace
+
+        from instagen.core.growth import hanja_to_hangul as h
+
+        slides = [replace(sl, title=h(sl.title), body=h(sl.body)) for sl in post.slides]
+        return replace(post, headline=h(post.headline), subline=h(post.subline), slides=slides)
+
+    def caption_text(self, post: Post) -> str:
+        """올릴 캡션 전체. 계정 설정 share_line을 켠 계정만 공유·댓글 한 줄을 넣는다 (기본은 넣지 않음)."""
+        from instagen.core.growth import share_line
+
+        on = bool(self.account.options.get("share_line", False))
+        return post.full_caption(share=share_line(self.account.concept, post.id, on))
+
     def copy_tone_hint(self) -> str:
         """시스템 프롬프트 뒤에 붙는 계정별 지침: 레퍼런스 톤 + 작성 언어 + 카드뉴스 장수."""
         parts = []
@@ -180,6 +197,7 @@ class Concept(ABC):
 
     def render_one(self, post: Post, index: int = 0, total: int = 0) -> Path:
         style = self.style_for(post)
+        post = self._printable(post)
         out = render_card(post, style, self.card_path(post), brand=self.account.handle,
                           index=index, total=total, date=today_kst(), label=self.label_for(post))
         for n, slide in enumerate(post.slides, 2):
@@ -190,7 +208,7 @@ class Concept(ABC):
                     old.unlink()
             except ValueError:
                 pass
-        (self.dir / "cards" / f"{post.id}_caption.txt").write_text(post.full_caption(), encoding="utf-8")
+        (self.dir / "cards" / f"{post.id}_caption.txt").write_text(self.caption_text(post), encoding="utf-8")
         return out
 
     def render(self, only: set[str] | None = None, **_) -> list[Path]:
@@ -213,9 +231,17 @@ class Concept(ABC):
 
         if not all(x.exists() for x in self.card_paths(post)):
             self.render_one(post)
-        out = make_reel(self.card_paths(post), self.reel_path(post))
+        out = make_reel(self.card_paths(post), self.reel_path(post), durs=self.reel_durations(post))
         out.with_suffix(".ver").write_text(VERSION)
         return out
+
+    @staticmethod
+    def reel_durations(post: Post) -> list[float] | None:
+        """표지 3초, 내용 카드는 글자 양만큼(3~5.5초). 짧은 카드에서 멈춰 있는 시간을 줄인다."""
+        if not post.slides:
+            return None
+        body = [min(5.5, max(3.0, 1.8 + len(f"{sl.title}{sl.body}") / 30)) for sl in post.slides]
+        return [3.0] + [round(x, 1) for x in body]
 
     def reel_version(self) -> str:
         from instagen.core.reels import VERSION
@@ -242,7 +268,7 @@ class Concept(ABC):
                     log(f"{p.id} 릴스 만드는 중…")
                     self.make_reel(p)
                 z.write(self.reel_path(p), f"{p.id}_reel.mp4")
-                z.writestr(f"{p.id}_caption.txt", p.full_caption())
+                z.writestr(f"{p.id}_caption.txt", self.caption_text(p))
         return out
 
     def export(self, ids: list[str], reels: bool = False) -> Path:
@@ -261,7 +287,7 @@ class Concept(ABC):
             sub.mkdir()
             for n, src in enumerate(self.card_paths(p), 1):
                 shutil.copy(src, sub / f"{n}.png")
-            (sub / "caption.txt").write_text(p.full_caption(), encoding="utf-8")
+            (sub / "caption.txt").write_text(self.caption_text(p), encoding="utf-8")
             if reels and self.has_reel:
                 rp = self.reel_path(p)
                 if not self.reel_fresh(p):
@@ -269,6 +295,9 @@ class Concept(ABC):
                 shutil.copy(rp, sub / "reel.mp4")
             chosen.append(p)
         save_posts(dest / "posts.json", chosen, {"account": self.account.id, "batch": self.dir.name})
+        from instagen.core.growth import schedule_text
+
+        (dest / "업로드_시간표.txt").write_text(schedule_text(chosen, self.account.concept, self.account.options), encoding="utf-8")
         self.after_export(chosen)
         return dest
 
