@@ -371,9 +371,9 @@ def test_spec_edit_roundtrip(A):
 
     c = concept_for(A.first_of("factual"), sample=True)
     p = c.auto()[0]
-    text = c.spec_json(p).replace("6.81", "6.9")
+    text = c.spec_json(p).replace("몇 달", "수개월")
     c.set_spec(p, text)
-    assert p.extra["spec"]["items"][1]["value"] == 6.9
+    assert p.extra["spec"]["reveal"]["big"] == "수개월"
 
 
 def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):
@@ -533,7 +533,7 @@ def test_spec_count_topup(A, monkeypatch):
     asked, k = [], [0]
 
     def fake(self, user, web_search):
-        n = int(user.split("데이터 릴스 ")[1].split("개")[0])
+        n = int(user.split("릴스 ")[1].split("개")[0])
         asked.append(n)
         out = []
         for _ in range(min(n, 3)):  # 한 번에 최대 3개만 줌
@@ -820,3 +820,20 @@ def test_factual_cover_kicker():
     hooked = render({**base, "kicker": "의외 주의", "cover_sub": "일본도 *아님*", "cta": "1위 공개"}, "@x", hook_only=True)
     assert plain.size == hooked.size == (1080, 1350)
     assert plain.tobytes() != hooked.tobytes()
+
+
+def test_factual_reveal_type():
+    """차트 없는 '정체 공개': 1단계 정답 → 설명 줄이 하나씩. 릴스 장면이 모두 그려진다."""
+    from instagen.concepts import factual as F
+
+    spec = {"type": "reveal", "story": "mystery", "hook": "아이폰 카메라 옆\n*이 구멍*의 정체", "source": "테스트",
+            "guess": {"q": "정체는?", "choices": ["a", "b", "c"], "answer": 1},
+            "reveal": {"tag": "정체는", "big": "마이크", "lines": ["줄 *하나*", "줄 둘", "줄 셋"]},
+            "takeaway": "정답은\n*마이크*"}
+    assert F.steps_of(spec) == 4
+    before, after = F.render(spec, "@x", shown=0), F.render(spec, "@x")
+    assert before.tobytes() != after.tobytes()
+    sc = F.build_scenes(spec, "@x", "")
+    assert abs(F.duration(spec) - sum(s for s, _ in sc)) < 1e-6
+    for _, fn in sc:
+        assert fn(0.5).size == (1080, 1920)

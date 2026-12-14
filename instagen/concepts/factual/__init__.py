@@ -30,14 +30,14 @@ PAPER = "#F6F7F9"
 FONT = "pretendard"
 TYPES = {"table": "순위표 TOP N", "tier": "티어표 S~E", "bars": "가로 막대", "column": "세로 막대",
          "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명", "map": "시도 지도", "tree": "구조도",
-         "matchup": "1:1 스탯 대결"}
+         "matchup": "1:1 스탯 대결", "reveal": "정체 공개 (차트 없이)"}
 SCOPES = {"mix": "섞기 (넓게·좁게 번갈아)", "wide": "넓게 (나라·전국 통계)", "narrow": "좁게 (1:1·작은 범위)"}
 SCOPE_RULE = {
     "wide": "이번에는 모두 넓은 범위(scope wide): 나라·전국·세계 단위 통계, 순위·추이·지도.",
     "narrow": "이번에는 모두 좁은 범위(scope narrow): 사람 vs 사람, 팀·브랜드·제품·도시 1:1 대결이나 특정 집단(20대만, 특정 직업만) 같은 작은 범위. matchup·versus 형식을 우선.",
 }
 STORIES = {"myth": "상식 깨기", "countdown": "순위 카운트다운", "timeline": "변화 타임라인", "map": "지도",
-           "scale": "체감 환산", "versus": "대결", "classic": "기본"}
+           "scale": "체감 환산", "versus": "대결", "classic": "기본", "mystery": "정체 맞히기"}
 ANGLES = {"oing": "오잉?", "mystery": "이건 뭘까?", "flip": "반전", "self": "자기 진단", "real": "숨은 진짜 숫자", "rank": "순위 맞히기",
           "versus": "아는 이름 대결", "scale": "환산"}
 CLICK_MIN = 7   # 클릭 점수(10점 만점) 기준: 내 얘기·의외성·궁금증 갭·아는 이름·공유욕 각 0~2
@@ -987,6 +987,8 @@ def steps_of(spec: dict) -> int:
         return len([n for n in spec.get("nodes") or [] if n.get("label")][:14])
     if kind == "matchup":
         return min(7, len(spec.get("rows") or []))
+    if kind == "reveal":
+        return 1 + len(((spec.get("reveal") or {}).get("lines") or [])[:4])
     return len(spec.get("items") or [])
 
 
@@ -1320,9 +1322,70 @@ def render_takeaway(spec: dict, handle: str, logo: str = "") -> Image.Image:
     return img
 
 
+def _reveal(img, d, spec, box, shown: int, p: float) -> None:
+    """정체 공개 (차트 없는 '이건 뭘까? / 잘못 알고 있던 것'): 큰 정답 → 설명 줄이 하나씩.
+    spec["reveal"] = {"tag": "정체는", "big": "마이크", "lines": ["...", "..."]}"""
+    r = spec.get("reveal") or {}
+    lines = [str(x) for x in (r.get("lines") or [])][:4]
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) / 2
+    y = y0 + 10
+    photo = spec.get("reveal_photo_path") or spec.get("cover_photo_path")
+    if _ok(photo):
+        ph = int(min(300, (y1 - y0) * 0.32))
+        im = _photo_fit(photo, int(x1 - x0), ph)
+        if im is not None:
+            m = Image.new("L", im.size, 0)
+            ImageDraw.Draw(m).rounded_rectangle((0, 0, im.width - 1, im.height - 1), radius=28, fill=255)
+            img.paste(im, (int(x0), int(y)), m)
+            y += ph + 24
+    if shown >= 1:
+        q = _ease(p) if shown == 1 else 1.0
+        tag = str(r.get("tag") or "정답은")
+        tf = D.font(FONT, "black", 38)
+        D.center_text(d, cx, y, tag, tf, SUB)
+        y += 56
+        big = str(r.get("big", ""))
+        bf = D.font(FONT, "black", 104)
+        while bf.getlength(big) > (x1 - x0) - 120 and bf.size > 48:
+            bf = D.font(FONT, "black", bf.size - 4)
+        w = bf.getlength(big) + 90
+        h = bf.size * 1.45
+        s_ = 0.85 + 0.15 * q
+        bw, bh = w * s_, h * s_
+        D.paste_gradient_rounded(img, (cx - bw / 2, y, cx + bw / 2, y + bh), RED, MINT, int(bh / 2))
+        f2 = D.font(FONT, "black", max(20, int(bf.size * s_)))
+        D.center_text(d, cx, y + bh / 2 - f2.size * 0.64, big, f2, "white")
+        y += h + 34
+    else:
+        qf = D.font(FONT, "black", 160)
+        D.center_text(d, cx, y + 40, "?", qf, "#DCE2EA")
+        return
+    n = max(1, len(lines))
+    gap = 18
+    rh = min(150, (y1 - y - gap * (n - 1)) / n)
+    lf = D.font(FONT, "bold", 40)
+    for i, ln in enumerate(lines):
+        k = i + 2   # 1단계는 정답
+        if shown < k:
+            break
+        q = _ease(p) if shown == k else 1.0
+        top = y + i * (rh + gap) + (1 - q) * 30
+        bx = (x0 + 10, top, x1 - 10, top + rh)
+        d.rounded_rectangle(bx, radius=24, fill=D.mix(PAPER, "#FFFFFF", q), outline=LINE, width=2)
+        nf = D.font(FONT, "black", 44)
+        d.ellipse((bx[0] + 26, (bx[1] + bx[3]) / 2 - 32, bx[0] + 90, (bx[1] + bx[3]) / 2 + 32), fill=PALETTE[i % len(PALETTE)])
+        D.center_text(d, bx[0] + 58, (bx[1] + bx[3]) / 2 - nf.size * 0.62, str(i + 1), nf, "white")
+        tl = D.wrap(ln.replace("*", ""), lf, bx[2] - bx[0] - 150)[:2]
+        ty = (bx[1] + bx[3]) / 2 - len(tl) * lf.size * 0.66
+        for t in tl:
+            _rich(d, bx[0] + 120 + _rich_width(t, lf) / 2, ty, t, lf)
+            ty += lf.size * 1.3
+
+
 CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "line": _line,
           "donut": _donut, "versus": _versus, "picto": _picto, "map": _map, "tree": _tree,
-          "matchup": _matchup}
+          "matchup": _matchup, "reveal": _reveal}
 
 
 FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대로, 릴스는 세이프존 안에 붙임)
@@ -1429,7 +1492,7 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
             y += 2 * r + 50
         kind = spec.get("cta") or {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
                 "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개", "tree": "구조 공개",
-                "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
+                "matchup": "1:1 대결 공개", "reveal": "정답 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)
         w = pf.getlength(kind) + 90
         D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), RED, MINT, 40)
@@ -1654,6 +1717,8 @@ def _timing(spec: dict) -> tuple[bool, float, float]:
         step = 0.32
     if kind == "tree":
         step = 0.7
+    if kind == "reveal":
+        step = 1.7   # 설명 한 줄씩 읽을 시간
     story = _has_story(spec)
     extra = ((MYTH_SEC if spec.get("myth") else 0) + (ACT2_SEC if spec.get("act2") else 0)
              + (SCALE_SEC if spec.get("scale") else 0) + (TAKE_SEC if spec.get("takeaway") else 0))
