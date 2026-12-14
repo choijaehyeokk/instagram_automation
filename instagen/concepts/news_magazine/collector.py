@@ -144,6 +144,8 @@ HOOK_WORDS: dict[str, int] = {
     "역대": 3, "최초": 3, "사상 최": 3, "신기록": 3, "기록": 2, "1위": 2, "세계 최": 3, "처음": 2, "반전": 3,
     "깜짝": 2, "충격": 2, "논란": 2, "발칵": 3, "난리": 2, "품절": 3, "오픈런": 3, "대란": 3, "줄서": 2,
     "화제": 2, "인기": 1, "밈": 3, "챌린지": 2, "바이럴": 3, "역주행": 3, "몰래": 2, "비밀": 2, "알고보니": 3,
+    "무슨 일": 3, "이색": 3, "정체": 2, "포착": 2, "유성우": 3, "별똥별": 3, "오로라": 3, "생체": 2, "드론": 1,
+    "먹통": 3, "오류": 2, "장애": 1, "폭설": 2, "한파": 2, "역대 최장": 3, "이게 다": 2, "돌파": 2,
     "외계": 3, "우주": 2, "AI": 2, "인공지능": 2, "로봇": 2, "챗GPT": 3, "ChatGPT": 3, "자율주행": 2,
     # 셀럽·콘텐츠·스포츠 스타
     "아이돌": 2, "BTS": 3, "방탄": 3, "블랙핑크": 3, "뉴진스": 3, "넷플릭스": 3, "드라마": 2, "영화": 1,
@@ -162,6 +164,7 @@ DRY_WORDS: dict[str, int] = {
 # 도파민은 원하지만 넘으면 안 되는 선: 비극을 소비하는 소재는 점수를 깎는다 (중대한 사건이면 LLM이 따로 판단)
 GRIM_WORDS: dict[str, int] = {"숨진": 3, "사망": 2, "살해": 3, "시신": 4, "참사": 2, "자살": 5, "투신": 5,
                               "성폭행": 4, "학대": 3, "추락사": 4}
+_SINCE = re.compile(r"\d+\s*(년|주|개월|시즌)\s*만")   # 'N년 만에' 류: 오랜만의 일 = 뉴스 가치
 _NUM = re.compile(r"\d[\d,.]*\s*(%|배|억|조|만|위|년 만|살|세|원|달러)")
 
 
@@ -172,7 +175,8 @@ def hook_score(item: dict) -> int:
     score = 0
     score += min(6, sum(w for k, w in HOOK_WORDS.items() if k in text))
     score += 1 if _NUM.search(title) else 0            # 숫자가 제목에 있으면 한 번 더 본다
-    score += 1 if ("?" in title or "…" in title or "왜" in title) else 0
+    score += 2 if _SINCE.search(title) else 0
+    score += 1 if ("?" in title or "왜" in title) else 0
     score += {"연예": 2, "스포츠": 1, "생활·문화": 1, "IT·과학": 1, "경제": 1}.get(item.get("category", ""), 0)
     score -= min(4, sum(w for k, w in DRY_WORDS.items() if k in title))
     score -= min(5, sum(w for k, w in GRIM_WORDS.items() if k in title))
