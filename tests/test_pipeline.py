@@ -371,9 +371,9 @@ def test_spec_edit_roundtrip(A):
 
     c = concept_for(A.first_of("factual"), sample=True)
     p = c.auto()[0]
-    text = c.spec_json(p).replace("79.2", "80.5")
+    text = c.spec_json(p).replace("6.81", "6.9")
     c.set_spec(p, text)
-    assert p.extra["spec"]["items"][1]["value"] == 80.5
+    assert p.extra["spec"]["items"][1]["value"] == 6.9
 
 
 def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):

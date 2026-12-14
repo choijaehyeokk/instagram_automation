@@ -38,7 +38,7 @@ SCOPE_RULE = {
 }
 STORIES = {"myth": "상식 깨기", "countdown": "순위 카운트다운", "timeline": "변화 타임라인", "map": "지도",
            "scale": "체감 환산", "versus": "대결", "classic": "기본"}
-ANGLES = {"flip": "반전", "self": "자기 진단", "real": "숨은 진짜 숫자", "rank": "순위 맞히기",
+ANGLES = {"oing": "오잉?", "mystery": "이건 뭘까?", "flip": "반전", "self": "자기 진단", "real": "숨은 진짜 숫자", "rank": "순위 맞히기",
           "versus": "아는 이름 대결", "scale": "환산"}
 CLICK_MIN = 7   # 클릭 점수(10점 만점) 기준: 내 얘기·의외성·궁금증 갭·아는 이름·공유욕 각 0~2
 
