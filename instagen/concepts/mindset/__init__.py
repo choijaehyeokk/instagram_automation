@@ -125,20 +125,40 @@ class MindsetConcept(Concept):
                     recent="\n".join(f"- {r}" for r in recent[-80:]) or "- (없음)"),
                 max_tokens=32000)
             keys = [t.key for t in chosen]
+            own_left = {k: quota[k] - len(picked.get(k, [])) for k in keys}   # Type별로 허용된 자체 문장 수
             counts: dict[str, int] = {}
             posts = []
             for i, c in enumerate(data.get("candidates") or []):
                 key = c.get("type") if c.get("type") in keys else keys[i % len(keys)]
-                if counts.get(key, 0) >= quota[key] or len(posts) >= total:
-                    continue
                 c = self.apply_quote(c, assigned)
                 if c is None or (c.get("quote_ref") and any(p.extra.get("quote_ref") == c["quote_ref"] for p in posts)):
                     continue
-                if not c.get("quote_ref") and not is_clean(str(c.get("headline", ""))):
-                    self.log(f"오그라드는 표현이 있어 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
+                if c.get("quote_ref"):
+                    key = next((k for k, qs in picked.items() if any(q.key == c["quote_ref"] for q in qs)), key)
+                elif own_left.get(key, 0) <= 0:
+                    # 명언 자리에 AI가 자기 문장을 써 넣은 경우: 명언 비율을 지키기 위해 뺀다
+                    self.log(f"명언 자리라 뺀 자체 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
                     continue
+                elif not is_clean(str(c.get("headline", ""))):
+                    self.log(f"말랑한 표현이 있어 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
+                    continue
+                if counts.get(key, 0) >= quota[key] or len(posts) >= total:
+                    continue
+                if not c.get("quote_ref"):
+                    own_left[key] -= 1
                 counts[key] = counts.get(key, 0) + 1
                 posts.append(self._post_from(f"{len(posts) + 1:02d}", c, key))
+            # AI가 빼먹은 지정 명언도 후보에 넣는다 (캡션은 라이브러리 맥락으로)
+            used = {p.extra.get("quote_ref") for p in posts}
+            for k, qs in picked.items():
+                for q in qs:
+                    if q.key in used or len(posts) >= total:
+                        continue
+                    self.log(f"AI가 빼먹은 명언을 직접 넣음: {q.credit()}")
+                    c = self.apply_quote({"quote_id": "Q", "caption": self.fallback_caption(q),
+                                          "hashtags": ["#자기계발", "#마인드셋", "#명대사", "#동기부여", "#BECOMING"]}, {"Q": q})
+                    counts[k] = counts.get(k, 0) + 1
+                    posts.append(self._post_from(f"{len(posts) + 1:02d}", c, k))
             posts = self.drop_similar(posts, recent)
             from instagen.core import posted
 
@@ -193,6 +213,12 @@ class MindsetConcept(Concept):
             if not moved:
                 break
         return out
+
+    @staticmethod
+    def fallback_caption(q: Quote) -> str:
+        """AI 캡션이 없을 때: 라이브러리 맥락 + 짧은 명령."""
+        ctx = q.ctx.rstrip(".") + "." if q.ctx else ""
+        return "\n\n".join(x for x in (ctx, "말로 하는 각오는 공짜다.\n움직인 놈만 증명한다.", "오늘 미룬 일 하나, 자기 전에 끝내라.") if x)
 
     def apply_quote(self, c: dict, assigned: dict[str, Quote]) -> dict | None:
         """명언형 후보는 라이브러리 문장·출처로 덮어쓴다. 라이브러리에 없는 '명언'(AI가 지어낸 인용)은 뺀다."""
@@ -298,6 +324,9 @@ class MindsetConcept(Concept):
     def copy_tone_hint(self) -> str:
         """동기부여 캐러셀은 '내용 카드'가 아니라 문장이 장마다 한 줄씩 이어진다."""
         hint = super().copy_tone_hint()
+        if self.account.spec.copy_tone.strip():
+            hint += ("\n\n[우선순위] 위 스타일 샘플은 줄 길이·구성만 참고한다. 말투는 맨 위의 상남자 규칙이 우선이다. "
+                     "샘플에 위로·감성·에세이 말투가 있으면 그 말투는 따르지 않는다.")
         n = int(self.account.options.get("slides", 1))
         if n > 1 and self.account.spec.layout in ("cinema", "split"):
             cut = hint.find("[카드뉴스 구성]")
@@ -305,7 +334,8 @@ class MindsetConcept(Concept):
             hint += (
                 f"\n\n[캐러셀 구성] 이 게시물은 {n}장이다. 1장은 headline, 그 뒤 {n - 1}장은 문장이 한 줄씩 이어지는 "
                 "카드로 JSON의 \"slides\" 배열에 넣는다. 각 카드: {\"title\": \"이어지는 한 줄 (16자 이내)\", \"body\": \"\", "
-                "\"image_query\": \"이 장면 사진 영어 검색어\"}. 장을 넘길수록 감정이 쌓이고 마지막 장이 가장 세게 끝난다."
+                "\"image_query\": \"이 장면 사진 영어 검색어\"}. 장을 넘길수록 무게가 쌓이고 마지막 장이 가장 세게 끝난다. "
+                "명언형이면 이어지는 장은 그 말이 나온 이야기(맥락) → 지금 너의 현실 → 오늘의 명령 순서로, 전부 상남자 말투."
             )
         return hint
 

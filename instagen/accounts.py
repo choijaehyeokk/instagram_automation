@@ -94,7 +94,11 @@ def default_options(concept: str) -> dict[str, Any]:
         return {"count": 1, "round_start": 1, "language": "한국어"}
     if concept == "timeattack":
         return {"count": 4, "levels": [], "language": "한국어", "bg": "minimal"}
-    return {"per_type": 3, "pick": 5, "types": [], "vary_layout": True, "slides": 1, "language": "한국어"}
+    return {"per_type": 3, "pick": 5, "types": [], "vary_layout": True, "slides": 1, "language": "한국어",
+            "quote_share": 1.0, "tone": MINDSET_TONE}
+
+
+MINDSET_TONE = "masculine-v1"   # BECOMING 상남자 톤. 바뀌면 예전에 저장된 명언 비율을 새 기본값으로 한 번 올린다.
 
 
 def slugify(name: str) -> str:
@@ -119,7 +123,12 @@ def create(name: str, concept: str, handle: str = "", aid: str = "") -> Account:
 def load(aid: str) -> Account:
     data = json.loads((WORKSPACE / "accounts" / aid / "account.json").read_text(encoding="utf-8"))
     acc = Account(**data)
+    saved_tone = acc.options.get("tone")
     acc.options = {**default_options(acc.concept), **acc.options}
+    if acc.concept == "mindset" and saved_tone != MINDSET_TONE:
+        # 예전 화면에서 저장된 명언 비율(기본 30%)이 남아 있으면 자체 문장이 섞여 나온다 → 명언·명대사 100%로 한 번 맞춘다
+        acc.options.update(quote_share=1.0, tone=MINDSET_TONE)
+        acc.save()
     old_handle = {"@factual.kr": "@factual.data", "@sangsik.lab": "@sangsik.test"}.get(acc.handle)
     if old_handle:  # 처음 넣었던 임시 계정명 → 확정 계정명
         acc.handle = old_handle

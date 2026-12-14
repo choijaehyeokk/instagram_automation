@@ -380,7 +380,7 @@ def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):
     from instagen.concepts import concept_for
 
     acc = A.first_of("mindset")
-    acc.options.update(per_type=2, types=["discipline", "stoic"])
+    acc.options.update(per_type=2, types=["discipline", "stoic"], quote_share=0)   # 자체 문장만 (반복 거르기 확인)
     FakeLLM.calls.clear()
     c = concept_for(acc)
     c.auto()
@@ -663,6 +663,27 @@ def test_mindset_masculine_filter_and_library():
         if q.kind in ("film", "drama", "comic", "book"):
             assert q.work and q.scene and not q.wiki, q.key           # 작품 스틸컷은 받지 않고 장면 사진으로
     assert {"film", "comic", "drama", "modern", "classic"} <= {q.kind for q in LIBRARY}
+
+
+def test_mindset_old_account_gets_quotes_only(A, fake):
+    """예전 화면에서 명언 비율 30%가 저장된 계정도 불러오면 100%로 올라가고,
+    AI가 명언 자리에 자기 문장을 써도 빼고 지정 명언으로 채운다 (실제 앱과 같은 경로: accounts.load → concept.auto)."""
+    import json
+
+    from instagen.concepts import concept_for
+    from instagen.concepts.mindset.quotes import BY_TEXT
+
+    acc = A.first_of("mindset")
+    path = acc.dir / "account.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["options"].update(quote_share=0.3, slides=6)
+    data["options"].pop("tone", None)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    acc = A.load(acc.id)
+    assert acc.options["quote_share"] == 1.0
+    posts = concept_for(acc).auto(total=5)
+    assert len(posts) == 5 and all(p.extra.get("quote_ref") in BY_TEXT for p in posts)
+    assert all(p.headline == BY_TEXT[p.extra["quote_ref"]].ko for p in posts)
 
 
 def test_mindset_quote_image_matches_source(A, fake, tmp_path, monkeypatch):
