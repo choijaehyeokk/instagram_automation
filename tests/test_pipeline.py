@@ -371,9 +371,9 @@ def test_spec_edit_roundtrip(A):
 
     c = concept_for(A.first_of("factual"), sample=True)
     p = c.auto()[0]
-    text = c.spec_json(p).replace("591", "600")
+    text = c.spec_json(p).replace("몇 달", "수개월")
     c.set_spec(p, text)
-    assert p.extra["spec"]["items"][0]["value"] == 600
+    assert p.extra["spec"]["reveal"]["big"] == "수개월"
 
 
 def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):
@@ -533,7 +533,7 @@ def test_spec_count_topup(A, monkeypatch):
     asked, k = [], [0]
 
     def fake(self, user, web_search):
-        n = int(user.split("데이터 릴스 ")[1].split("개")[0])
+        n = int(user.split("릴스 ")[1].split("개")[0])
         asked.append(n)
         out = []
         for _ in range(min(n, 3)):  # 한 번에 최대 3개만 줌
@@ -558,7 +558,7 @@ def test_mindset_total(A, fake):
 
 
 def test_factual_story_scenes():
-    """3막 구성: 상식 깨기·지도·타임라인·카운트다운 샘플이 15초 이상, 장면이 모두 그려진다."""
+    """3막 구성: 상식 깨기·지도·환산·카운트다운 샘플이 15초 이상, 장면이 모두 그려진다."""
     import json
     from pathlib import Path
 
@@ -566,7 +566,7 @@ def test_factual_story_scenes():
 
     posts = json.load(open(Path(F.__file__).parents[2] / "samples" / "factual.json"))["posts"]
     stories = {p["spec"].get("story") for p in posts}
-    assert {"myth", "map", "timeline", "countdown"} <= stories
+    assert {"myth", "map", "scale", "countdown"} <= stories
     for p in posts[:4]:
         spec = p["spec"]
         sc = F.build_scenes(spec, "@x", "")
@@ -795,3 +795,45 @@ def test_posted_history_lowers_similar(A, tmp_path):
     assert posted.similarity("매너가 사람을 만든다", "아무도 모르는 밤이, 모두가 아는 나를 만든다") < posted.SIMILAR
     assert posted.similarity("안세영 57연승 질주, 시즌 12승", "안세영, 왕중왕전 첫판 완승 시즌 12승 정조준") >= posted.SIMILAR
     assert "이미 올린" in posted.prompt_block(hist)
+
+
+def test_factual_click_score_filter(A):
+    """클릭 점수 7점 미만 후보는 다른 후보가 있으면 빠지고, 높은 점수가 먼저 온다. 모두 낮으면 그대로 쓴다."""
+    from instagen.concepts import concept_for
+    from instagen.concepts.factual import click_score
+
+    c = concept_for(A.first_of("factual"), sample=True)
+    mk = lambda t, s: {"title": t, "spec": {"title": t, "click": {"score": s}}}  # noqa: E731
+    out = c.filter_items([mk("출산율 추이", 4), mk("라면 1위는 베트남", 9), mk("로또 실수령", 8)], [])
+    assert [d["title"] for d in out] == ["라면 1위는 베트남", "로또 실수령"]
+    assert len(c.filter_items([mk("가", 3), mk("나", 5)], [])) == 2
+    assert click_score({"spec": {}}) == 7
+
+
+def test_factual_cover_kicker():
+    """표지 후킹 장치: 스티커(kicker)·티저(cover_sub)·버튼 문구(cta)가 있으면 표지가 달라진다."""
+    from instagen.concepts.factual import render
+
+    base = {"type": "bars", "hook": "라면 1위,\n*한국 아님*", "subtitle": "단위: 개",
+            "items": [{"label": "a", "value": 1}, {"label": "b", "value": 2}]}
+    plain = render(base, "@x", hook_only=True)
+    hooked = render({**base, "kicker": "의외 주의", "cover_sub": "일본도 *아님*", "cta": "1위 공개"}, "@x", hook_only=True)
+    assert plain.size == hooked.size == (1080, 1350)
+    assert plain.tobytes() != hooked.tobytes()
+
+
+def test_factual_reveal_type():
+    """차트 없는 '정체 공개': 1단계 정답 → 설명 줄이 하나씩. 릴스 장면이 모두 그려진다."""
+    from instagen.concepts import factual as F
+
+    spec = {"type": "reveal", "story": "mystery", "hook": "아이폰 카메라 옆\n*이 구멍*의 정체", "source": "테스트",
+            "guess": {"q": "정체는?", "choices": ["a", "b", "c"], "answer": 1},
+            "reveal": {"tag": "정체는", "big": "마이크", "lines": ["줄 *하나*", "줄 둘", "줄 셋"]},
+            "takeaway": "정답은\n*마이크*"}
+    assert F.steps_of(spec) == 4
+    before, after = F.render(spec, "@x", shown=0), F.render(spec, "@x")
+    assert before.tobytes() != after.tobytes()
+    sc = F.build_scenes(spec, "@x", "")
+    assert abs(F.duration(spec) - sum(s for s, _ in sc)) < 1e-6
+    for _, fn in sc:
+        assert fn(0.5).size == (1080, 1920)

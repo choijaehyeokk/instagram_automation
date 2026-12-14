@@ -30,14 +30,28 @@ PAPER = "#F6F7F9"
 FONT = "pretendard"
 TYPES = {"table": "순위표 TOP N", "tier": "티어표 S~E", "bars": "가로 막대", "column": "세로 막대",
          "line": "꺾은선 추이", "donut": "도넛 비중", "versus": "VS 대결", "picto": "100명 중 N명", "map": "시도 지도", "tree": "구조도",
-         "matchup": "1:1 스탯 대결"}
+         "matchup": "1:1 스탯 대결", "reveal": "정체 공개 (차트 없이)"}
 SCOPES = {"mix": "섞기 (넓게·좁게 번갈아)", "wide": "넓게 (나라·전국 통계)", "narrow": "좁게 (1:1·작은 범위)"}
 SCOPE_RULE = {
     "wide": "이번에는 모두 넓은 범위(scope wide): 나라·전국·세계 단위 통계, 순위·추이·지도.",
     "narrow": "이번에는 모두 좁은 범위(scope narrow): 사람 vs 사람, 팀·브랜드·제품·도시 1:1 대결이나 특정 집단(20대만, 특정 직업만) 같은 작은 범위. matchup·versus 형식을 우선.",
 }
 STORIES = {"myth": "상식 깨기", "countdown": "순위 카운트다운", "timeline": "변화 타임라인", "map": "지도",
-           "scale": "체감 환산", "versus": "대결", "classic": "기본"}
+           "scale": "체감 환산", "versus": "대결", "classic": "기본", "mystery": "정체 맞히기"}
+ANGLES = {"oing": "오잉?", "mystery": "이건 뭘까?", "flip": "반전", "self": "자기 진단", "real": "숨은 진짜 숫자", "rank": "순위 맞히기",
+          "versus": "아는 이름 대결", "scale": "환산"}
+CLICK_MIN = 7   # 클릭 점수(10점 만점) 기준: 내 얘기·의외성·궁금증 갭·아는 이름·공유욕 각 0~2
+
+
+def click_score(d: dict) -> float:
+    """LLM이 매긴 클릭 점수. 없으면(예전 데이터) 기준 점수로 본다."""
+    spec = d.get("spec") or (d.get("extra") or {}).get("spec") or {}
+    try:
+        return float((spec.get("click") or {}).get("score", CLICK_MIN))
+    except (TypeError, ValueError):
+        return float(CLICK_MIN)
+
+
 TIER_COLORS = {"S": "#1677FF", "A": "#1FA2F5", "B": "#22C3E6", "C": "#2DD4BF", "D": "#7DD3C8", "E": "#A9B8CC"}
 MEDAL = {1: "#1677FF", 2: "#38BDF8", 3: "#2DD4BF"}
 M = 60
@@ -973,6 +987,8 @@ def steps_of(spec: dict) -> int:
         return len([n for n in spec.get("nodes") or [] if n.get("label")][:14])
     if kind == "matchup":
         return min(7, len(spec.get("rows") or []))
+    if kind == "reveal":
+        return 1 + len(((spec.get("reveal") or {}).get("lines") or [])[:4])
     return len(spec.get("items") or [])
 
 
@@ -1306,12 +1322,110 @@ def render_takeaway(spec: dict, handle: str, logo: str = "") -> Image.Image:
     return img
 
 
+def _reveal(img, d, spec, box, shown: int, p: float) -> None:
+    """정체 공개 (차트 없는 '이건 뭘까? / 잘못 알고 있던 것'): 큰 정답 → 설명 줄이 하나씩.
+    spec["reveal"] = {"tag": "정체는", "big": "마이크", "lines": ["...", "..."]}"""
+    r = spec.get("reveal") or {}
+    lines = [str(x) for x in (r.get("lines") or [])][:4]
+    x0, y0, x1, y1 = box
+    cx = (x0 + x1) / 2
+    y = y0 + 10
+    photo = spec.get("reveal_photo_path") or spec.get("cover_photo_path")
+    if _ok(photo):
+        ph = int(min(300, (y1 - y0) * 0.32))
+        im = _photo_fit(photo, int(x1 - x0), ph)
+        if im is not None:
+            m = Image.new("L", im.size, 0)
+            ImageDraw.Draw(m).rounded_rectangle((0, 0, im.width - 1, im.height - 1), radius=28, fill=255)
+            img.paste(im, (int(x0), int(y)), m)
+            y += ph + 24
+    if shown >= 1:
+        q = _ease(p) if shown == 1 else 1.0
+        tag = str(r.get("tag") or "정답은")
+        tf = D.font(FONT, "black", 38)
+        D.center_text(d, cx, y, tag, tf, SUB)
+        y += 56
+        big = str(r.get("big", ""))
+        bf = D.font(FONT, "black", 104)
+        while bf.getlength(big) > (x1 - x0) - 120 and bf.size > 48:
+            bf = D.font(FONT, "black", bf.size - 4)
+        w = bf.getlength(big) + 90
+        h = bf.size * 1.45
+        s_ = 0.85 + 0.15 * q
+        bw, bh = w * s_, h * s_
+        D.paste_gradient_rounded(img, (cx - bw / 2, y, cx + bw / 2, y + bh), RED, MINT, int(bh / 2))
+        f2 = D.font(FONT, "black", max(20, int(bf.size * s_)))
+        D.center_text(d, cx, y + bh / 2 - f2.size * 0.64, big, f2, "white")
+        y += h + 34
+    else:
+        qf = D.font(FONT, "black", 160)
+        D.center_text(d, cx, y + 40, "?", qf, "#DCE2EA")
+        return
+    n = max(1, len(lines))
+    gap = 18
+    rh = min(150, (y1 - y - gap * (n - 1)) / n)
+    lf = D.font(FONT, "bold", 40)
+    for i, ln in enumerate(lines):
+        k = i + 2   # 1단계는 정답
+        if shown < k:
+            break
+        q = _ease(p) if shown == k else 1.0
+        top = y + i * (rh + gap) + (1 - q) * 30
+        bx = (x0 + 10, top, x1 - 10, top + rh)
+        d.rounded_rectangle(bx, radius=24, fill=D.mix(PAPER, "#FFFFFF", q), outline=LINE, width=2)
+        nf = D.font(FONT, "black", 44)
+        d.ellipse((bx[0] + 26, (bx[1] + bx[3]) / 2 - 32, bx[0] + 90, (bx[1] + bx[3]) / 2 + 32), fill=PALETTE[i % len(PALETTE)])
+        D.center_text(d, bx[0] + 58, (bx[1] + bx[3]) / 2 - nf.size * 0.62, str(i + 1), nf, "white")
+        tl = D.wrap(ln.replace("*", ""), lf, bx[2] - bx[0] - 150)[:2]
+        ty = (bx[1] + bx[3]) / 2 - len(tl) * lf.size * 0.66
+        for t in tl:
+            _rich(d, bx[0] + 120 + _rich_width(t, lf) / 2, ty, t, lf)
+            ty += lf.size * 1.3
+
+
 CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "line": _line,
           "donut": _donut, "versus": _versus, "picto": _picto, "map": _map, "tree": _tree,
-          "matchup": _matchup}
+          "matchup": _matchup, "reveal": _reveal}
 
 
 FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대로, 릴스는 세이프존 안에 붙임)
+
+
+def _kicker(img: Image.Image, cx: float, y: float, text: str, size: int = 46) -> float:
+    """표지 헤드라인 위 스티커 (예: '의외 주의'). 살짝 기울인 남색 알약 + 흰 글씨. 그린 높이를 돌려준다."""
+    text = str(text or "").strip()
+    if not text:
+        return 0
+    kf = D.font(FONT, "black", size)
+    w, h = int(kf.getlength(text) + size * 1.4), int(size * 1.7)
+    tag = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tag)
+    td.rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2, fill=NAVY)
+    td.text((size * 0.7, h / 2 - size * 0.62), text, font=kf, fill="white")
+    tag = tag.rotate(3, expand=True, resample=Image.BICUBIC)
+    img.paste(tag, (int(cx - tag.width / 2), int(y)), tag)
+    return tag.height
+
+
+def _cover_sub(img, d, spec: dict, y: float, size: int = 46) -> float:
+    """표지 티저 한 줄(cover_sub, 오답을 지우거나 궁금증을 키우는 말) + 작은 기준·단위. 다음 y를 돌려준다."""
+    teaser = str(spec.get("cover_sub") or "").strip()
+    if teaser:
+        tf = D.font(FONT, "black", size)
+        while _rich_width(teaser, tf) > D.W - 2 * M and tf.size > 30:
+            tf = D.font(FONT, "black", tf.size - 2)
+        _rich(d, D.W / 2, y + 30, teaser, tf, color="#30353D")
+        y += 30 + tf.size * 1.2
+        if spec.get("subtitle"):
+            sf = D.font(FONT, "bold", 32)
+            D.center_text(d, D.W / 2, y + 12, str(spec["subtitle"]), sf, SUB)
+            y += 12 + 32
+        return y
+    if spec.get("subtitle"):
+        sf = D.font(FONT, "bold", 44)
+        D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
+        y += 40 + 44
+    return y
 
 
 def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0,
@@ -1332,15 +1446,18 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         hf = _headline_font(lines, 104, D.W - 2 * M)
         lh = hf.size * 1.14
         y = 726
+        _kicker(img, D.W / 2, 640, spec.get("kicker", ""), 42)
         mask = mask_words(spec) if curiosity else None
         for ln in lines:
             _rich(d, D.W / 2, y, ln, hf, mask=mask, img=img)
             y += lh
-        if spec.get("subtitle"):
+        if spec.get("cover_sub"):
+            y = _cover_sub(img, d, spec, y - 12, 42)
+        elif spec.get("subtitle"):
             sf = D.font(FONT, "bold", 40)
             D.center_text(d, D.W / 2, y + 18, str(spec["subtitle"]), sf, "#30353D")
             y += 18 + 40
-        kind = {"versus": "대결 공개", "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), "데이터 공개")
+        kind = spec.get("cta") or {"versus": "대결 공개", "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), "데이터 공개")
         pf = D.font(FONT, "black", 40)
         w = pf.getlength(kind) + 86
         y = min(y, height - 270)
@@ -1357,12 +1474,12 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         for ln in lines:
             _rich(d, D.W / 2, y, ln, hf, mask=mask, img=img)
             y += lh
-        D.paste_gradient_rounded(img, (D.W / 2 - 60, (height - lh * len(lines)) / 2 - 210, D.W / 2 + 60,
-                                       (height - lh * len(lines)) / 2 - 196), SKY, MINT, 7)
-        if spec.get("subtitle"):
-            sf = D.font(FONT, "bold", 44)
-            D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
-            y += 40 + 44
+        top = (height - lh * len(lines)) / 2 - 140
+        if spec.get("kicker"):
+            _kicker(img, D.W / 2, top - 112, spec["kicker"])
+        else:
+            D.paste_gradient_rounded(img, (D.W / 2 - 60, top - 70, D.W / 2 + 60, top - 56), SKY, MINT, 7)
+        y = _cover_sub(img, d, spec, y)
         hook_icons = [it for it in (spec.get("items") or spec.get("nodes") or spec.get("sides") or []) if _has_icons([it])][:5]
         hook_icons.sort(key=lambda it: str(it.get("label", "")))  # 순위 순서대로 보여주면 답이 드러나서 가나다순
         if hook_icons:
@@ -1373,9 +1490,9 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
             for k, it in enumerate(hook_icons):
                 _icon(img, d, it, sx + k * step_x, y + 70 + r, r, idx=k)
             y += 2 * r + 50
-        kind = {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
+        kind = spec.get("cta") or {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
                 "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개", "tree": "구조 공개",
-                "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
+                "matchup": "1:1 대결 공개", "reveal": "정답 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)
         w = pf.getlength(kind) + 90
         D.paste_gradient_rounded(img, (D.W / 2 - w / 2, y + 70, D.W / 2 + w / 2, y + 150), RED, MINT, 40)
@@ -1537,8 +1654,26 @@ class FactualConcept(SpecConcept):
             rule = ("넓은 범위와 좁은 범위를 섞되, 직전 게시물이 넓은 범위였으니 이번 첫 편은 좁은 범위(scope narrow: 1:1 대결·작은 집단)로."
                     if last[0] == "wide" else
                     "넓은 범위와 좁은 범위를 섞되, 직전 게시물이 좁은 범위였으니 이번 첫 편은 넓은 범위(scope wide)로.")
+        angles: list[str] = []
+        for b in self.account.batches()[:10]:
+            try:
+                angles += [(p["extra"]["spec"].get("click") or {}).get("angle", "") for p in load_json(b / "posts.json")["posts"]]
+            except Exception:  # noqa: BLE001
+                continue
+        angles += [(p.extra.get("spec", {}).get("click") or {}).get("angle", "")
+                   for p in (self.load() if self.posts_path.exists() else [])]
+        angles = [x for x in angles if x][-4:]
         return {"recent_story": ", ".join(STORIES.get(x, x) for x in seen) or "(없음)",
-                "recent_cat": ", ".join(cats) or "(없음)", "scope_rule": rule}
+                "recent_cat": ", ".join(cats) or "(없음)", "scope_rule": rule,
+                "recent_angle": ", ".join(ANGLES.get(x, x) for x in angles) or "(없음)"}
+
+    def filter_items(self, items: list[dict], recent: list[str]) -> list[dict]:
+        """이전 게시물과 겹치는 것을 빼고, 클릭 점수(click.score) 높은 순으로. 기준 미만은 다른 후보가 있을 때만 버린다."""
+        items = sorted(super().filter_items(items, recent), key=lambda d: -click_score(d))
+        good = [d for d in items if click_score(d) >= CLICK_MIN]
+        if len(good) < len(items):
+            self.log(f"클릭 점수 {CLICK_MIN}점 미만 후보 {len(items) - len(good)}개" + (" 제외" if good else " (대안이 없어 그대로 사용)"))
+        return good or items
 
     def card_paths(self, post: Post) -> list[Path]:
         """[완성 화면 4:5 = 피드 게시물, 릴스 커버(훅 화면) 4:5]"""
@@ -1582,6 +1717,8 @@ def _timing(spec: dict) -> tuple[bool, float, float]:
         step = 0.32
     if kind == "tree":
         step = 0.7
+    if kind == "reveal":
+        step = 1.7   # 설명 한 줄씩 읽을 시간
     story = _has_story(spec)
     extra = ((MYTH_SEC if spec.get("myth") else 0) + (ACT2_SEC if spec.get("act2") else 0)
              + (SCALE_SEC if spec.get("scale") else 0) + (TAKE_SEC if spec.get("takeaway") else 0))
