@@ -371,9 +371,9 @@ def test_spec_edit_roundtrip(A):
 
     c = concept_for(A.first_of("factual"), sample=True)
     p = c.auto()[0]
-    text = c.spec_json(p).replace("591", "600")
+    text = c.spec_json(p).replace("79.2", "80.5")
     c.set_spec(p, text)
-    assert p.extra["spec"]["items"][0]["value"] == 600
+    assert p.extra["spec"]["items"][1]["value"] == 80.5
 
 
 def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):
@@ -558,7 +558,7 @@ def test_mindset_total(A, fake):
 
 
 def test_factual_story_scenes():
-    """3막 구성: 상식 깨기·지도·타임라인·카운트다운 샘플이 15초 이상, 장면이 모두 그려진다."""
+    """3막 구성: 상식 깨기·지도·환산·카운트다운 샘플이 15초 이상, 장면이 모두 그려진다."""
     import json
     from pathlib import Path
 
@@ -566,7 +566,7 @@ def test_factual_story_scenes():
 
     posts = json.load(open(Path(F.__file__).parents[2] / "samples" / "factual.json"))["posts"]
     stories = {p["spec"].get("story") for p in posts}
-    assert {"myth", "map", "timeline", "countdown"} <= stories
+    assert {"myth", "map", "scale", "countdown"} <= stories
     for p in posts[:4]:
         spec = p["spec"]
         sc = F.build_scenes(spec, "@x", "")
@@ -795,3 +795,16 @@ def test_posted_history_lowers_similar(A, tmp_path):
     assert posted.similarity("매너가 사람을 만든다", "아무도 모르는 밤이, 모두가 아는 나를 만든다") < posted.SIMILAR
     assert posted.similarity("안세영 57연승 질주, 시즌 12승", "안세영, 왕중왕전 첫판 완승 시즌 12승 정조준") >= posted.SIMILAR
     assert "이미 올린" in posted.prompt_block(hist)
+
+
+def test_factual_click_score_filter(A):
+    """클릭 점수 7점 미만 후보는 다른 후보가 있으면 빠지고, 높은 점수가 먼저 온다. 모두 낮으면 그대로 쓴다."""
+    from instagen.concepts import concept_for
+    from instagen.concepts.factual import click_score
+
+    c = concept_for(A.first_of("factual"), sample=True)
+    mk = lambda t, s: {"title": t, "spec": {"title": t, "click": {"score": s}}}  # noqa: E731
+    out = c.filter_items([mk("출산율 추이", 4), mk("라면 1위는 베트남", 9), mk("로또 실수령", 8)], [])
+    assert [d["title"] for d in out] == ["라면 1위는 베트남", "로또 실수령"]
+    assert len(c.filter_items([mk("가", 3), mk("나", 5)], [])) == 2
+    assert click_score({"spec": {}}) == 7

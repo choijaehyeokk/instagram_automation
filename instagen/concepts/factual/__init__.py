@@ -38,6 +38,20 @@ SCOPE_RULE = {
 }
 STORIES = {"myth": "상식 깨기", "countdown": "순위 카운트다운", "timeline": "변화 타임라인", "map": "지도",
            "scale": "체감 환산", "versus": "대결", "classic": "기본"}
+ANGLES = {"flip": "반전", "self": "자기 진단", "real": "숨은 진짜 숫자", "rank": "순위 맞히기",
+          "versus": "아는 이름 대결", "scale": "환산"}
+CLICK_MIN = 7   # 클릭 점수(10점 만점) 기준: 내 얘기·의외성·궁금증 갭·아는 이름·공유욕 각 0~2
+
+
+def click_score(d: dict) -> float:
+    """LLM이 매긴 클릭 점수. 없으면(예전 데이터) 기준 점수로 본다."""
+    spec = d.get("spec") or (d.get("extra") or {}).get("spec") or {}
+    try:
+        return float((spec.get("click") or {}).get("score", CLICK_MIN))
+    except (TypeError, ValueError):
+        return float(CLICK_MIN)
+
+
 TIER_COLORS = {"S": "#1677FF", "A": "#1FA2F5", "B": "#22C3E6", "C": "#2DD4BF", "D": "#7DD3C8", "E": "#A9B8CC"}
 MEDAL = {1: "#1677FF", 2: "#38BDF8", 3: "#2DD4BF"}
 M = 60
@@ -1537,8 +1551,26 @@ class FactualConcept(SpecConcept):
             rule = ("넓은 범위와 좁은 범위를 섞되, 직전 게시물이 넓은 범위였으니 이번 첫 편은 좁은 범위(scope narrow: 1:1 대결·작은 집단)로."
                     if last[0] == "wide" else
                     "넓은 범위와 좁은 범위를 섞되, 직전 게시물이 좁은 범위였으니 이번 첫 편은 넓은 범위(scope wide)로.")
+        angles: list[str] = []
+        for b in self.account.batches()[:10]:
+            try:
+                angles += [(p["extra"]["spec"].get("click") or {}).get("angle", "") for p in load_json(b / "posts.json")["posts"]]
+            except Exception:  # noqa: BLE001
+                continue
+        angles += [(p.extra.get("spec", {}).get("click") or {}).get("angle", "")
+                   for p in (self.load() if self.posts_path.exists() else [])]
+        angles = [x for x in angles if x][-4:]
         return {"recent_story": ", ".join(STORIES.get(x, x) for x in seen) or "(없음)",
-                "recent_cat": ", ".join(cats) or "(없음)", "scope_rule": rule}
+                "recent_cat": ", ".join(cats) or "(없음)", "scope_rule": rule,
+                "recent_angle": ", ".join(ANGLES.get(x, x) for x in angles) or "(없음)"}
+
+    def filter_items(self, items: list[dict], recent: list[str]) -> list[dict]:
+        """이전 게시물과 겹치는 것을 빼고, 클릭 점수(click.score) 높은 순으로. 기준 미만은 다른 후보가 있을 때만 버린다."""
+        items = sorted(super().filter_items(items, recent), key=lambda d: -click_score(d))
+        good = [d for d in items if click_score(d) >= CLICK_MIN]
+        if len(good) < len(items):
+            self.log(f"클릭 점수 {CLICK_MIN}점 미만 후보 {len(items) - len(good)}개" + (" 제외" if good else " (대안이 없어 그대로 사용)"))
+        return good or items
 
     def card_paths(self, post: Post) -> list[Path]:
         """[완성 화면 4:5 = 피드 게시물, 릴스 커버(훅 화면) 4:5]"""
