@@ -43,17 +43,26 @@ def is_clean(text: str) -> bool:
     return not any(w in t for w in CRINGE_WORDS)
 
 
+# 릴스 문장은 '포기하지 않는 남자' 주제만 — 돈 이야기는 뺀다
+MONEY_WORDS = ("돈", "월급", "연봉", "통장", "잔고", "카드값", "재테크", "적금", "주식", "부자")
+
+
+def reel_ok(line: str) -> bool:
+    t = line.replace("\n", " ")
+    return is_clean(t) and "포기하지 마" not in t and not any(w in t for w in MONEY_WORDS)
+
+
 def pick_lines(data: dict, n: int) -> list[str]:
     """릴스 문장 후보 → 금지어·자체 채점(임팩트·이해·오글)으로 걸러 좋은 순으로 n개. 원래 순서(흐름)는 유지."""
     cands = data.get("candidates")
     if not cands:  # 예전 형식 {"lines": [...]}
-        return [str(x).strip() for x in data.get("lines", []) if str(x).strip() and is_clean(str(x))]
+        return [str(x).strip() for x in data.get("lines", []) if str(x).strip() and reel_ok(str(x))]
     scored = []
     for i, c in enumerate(cands):
         if isinstance(c, str):
             c = {"line": c}
         line = str(c.get("line", "")).strip()
-        if not line or not is_clean(line) or max(len(x) for x in line.split("\n")) > 20:
+        if not line or not reel_ok(line) or max(len(x) for x in line.split("\n")) > 20:
             continue
         imp, clr, cri = (float(c.get(k, d) or d) for k, d in (("impact", 3), ("clear", 3), ("cringe", 3)))
         if cri >= 4 or clr <= 2:

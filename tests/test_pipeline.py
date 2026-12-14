@@ -624,6 +624,8 @@ def test_mindset_reel_pick_lines():
     out = pick_lines(data, 2)
     assert out == ["핑계는 많았다.\n결과는 없었다.", "기분은 사정이고,\n할 일은 의무다."]   # 점수순으로 고르되 원래 순서 유지
     assert pick_lines({"lines": ["힘내자", "할 일은 의무다"]}, 5) == ["할 일은 의무다"]
+    # 릴스는 '포기하지 않는 남자' 주제만: 돈 이야기·응원 문구는 뺀다
+    assert pick_lines({"lines": ["월급만큼만\n일했다", "포기하지 마라", "고작 이 정도에,\n퍼질 거냐?"]}, 5) == ["고작 이 정도에,\n퍼질 거냐?"]
 
 
 def test_mindset_quotes_from_library_only(A, fake):
