@@ -148,7 +148,7 @@ class MindsetConcept(Concept):
                     # 명언 자리에 AI가 자기 문장을 써 넣은 경우: 명언 비율을 지키기 위해 뺀다
                     self.log(f"명언 자리라 뺀 자체 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
                     continue
-                elif not is_clean(str(c.get("headline", ""))):
+                elif not reel_ok(str(c.get("headline", ""))):
                     self.log(f"말랑한 표현이 있어 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
                     continue
                 if counts.get(key, 0) >= quota[key] or len(posts) >= total:
