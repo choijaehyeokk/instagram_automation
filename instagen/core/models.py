@@ -45,9 +45,10 @@ class Slide:
 
     title: str = ""
     body: str = ""
-    kind: str = "body"                  # body / outro
+    kind: str = "body"                  # body / outro / (센스 레이아웃) summary·chart·story·compare·closer
     image_query: str = ""
     image: ImageAsset = field(default_factory=ImageAsset)
+    data: dict[str, Any] = field(default_factory=dict)   # 센스 레이아웃 카드의 구조 데이터 (표·단계·비교 등)
 
     @classmethod
     def from_dict(cls, d: dict[str, Any]) -> "Slide":

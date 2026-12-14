@@ -74,7 +74,7 @@ class Concept(ABC):
         on = bool(self.account.options.get("share_line", False))
         return post.full_caption(share=share_line(self.account.concept, post.id, on))
 
-    def copy_tone_hint(self) -> str:
+    def copy_tone_hint(self, slides: bool = True) -> str:
         """시스템 프롬프트 뒤에 붙는 계정별 지침: 레퍼런스 톤 + 작성 언어 + 카드뉴스 장수."""
         parts = []
         tone = self.account.spec.copy_tone.strip()
@@ -85,7 +85,7 @@ class Concept(ABC):
             parts.append(f"[작성 언어] 이미지 속 문장, 슬라이드, 본문, 해시태그를 모두 {lang}로 작성한다. "
                          "(지침이 한국어로 쓰여 있어도 결과물은 이 언어로)")
         n = int(self.account.options.get("slides", 1))
-        if n > 1:
+        if slides and n > 1:
             parts.append(
                 f"[카드뉴스 구성] 이 게시물은 카드뉴스 {n}장 세트다. 1장은 표지(headline/subline), "
                 f"그 뒤 내용 카드를 정확히 {n - 1}장, JSON의 \"slides\" 배열로 함께 출력한다. "

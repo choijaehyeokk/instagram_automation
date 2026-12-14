@@ -135,3 +135,62 @@ TOPIC_USER = """오늘 날짜: {date} (KST)
 
 웹 검색으로 이 주제의 최신 사실(수치·일정·주체)을 확인한 뒤, 게시물 1개를 작성해 JSON으로 답하세요.
 category는 이 주제에 맞는 분야(경제/사회/IT 등)로, 해시태그는 4~5개(인스타그램 최대 5개), 구체적인 핵심어 위주."""
+
+# 센스 카드뉴스 6장 구성 (계정 스타일 layout="sense"일 때 WRITE_SYSTEM 뒤에 붙는다)
+SENSE_CARDS = """[카드뉴스 구성 — 센스 카드 6장]
+표지 1장 + 내용 카드 <<SLIDES>>장(slides) = 총 <<TOTAL>>장. 유명 카드뉴스 크리에이터처럼, 장마다 역할과 생김새가 달라서 넘길수록 새 그림이 나오게 만든다.
+JSON에 아래 필드를 추가한다.
+
+- "sticker": 표지 위 작은 스티커 한 마디(14자 이내). 이 뉴스에서 가장 놀라운 포인트. 예) "13년 10개월 만", "KBO 6년 차 연봉 신기록"
+- "cover_points": 숫자의 흐름 자체가 이야기일 때만 표지에 겹칠 꺾은선 점 2~5개. 예) [{"label": "1억", "value": 1}, {"label": "8억", "value": 8}]. 아니면 [].
+- headline: 2줄, 반전·대비가 보이게. 예) "1월엔 반토막,\\n12월엔 *8억*" / "한국은행이\\n*금*을 샀다"
+- "slides": 정확히 <<SLIDES>>장 (더 많거나 적으면 안 된다). <<ORDER>>
+  카드 종류:
+  summary — {"kind": "summary", "sticker": "30초 요약", "title": "2줄 제목(*강조* 1곳)",
+       "rows": [{"q": "무슨 일?", "a": "35자 이내 한 문장"}, {"q": "왜 화제?", "a": "..."}, {"q": "반전은?(또는 내 지갑은?/나랑 상관?)", "a": "..."}],
+       "image_query": "장소·기관 전경 영어 검색어"}
+  중간 카드 — 아래 세 종류 중 이 주제에 가장 잘 맞는 것을 고른다. 가능하면 종류를 섞고, 같은 종류를 또 쓸 때는 다른 내용·다른 type/style로. (숫자가 없는 주제에 chart를 억지로 만들지 않는다)
+     chart — {"kind": "chart", "sticker": "숫자로 보면", "title": "...", "type": "bar | before_after | count",
+       "items": [{"label": "2025", "value": 5, "display": "5억", "note": "+400%", "highlight": false}],
+       "count": 350, "note": "보충 한 문장", "image_query": "..."}
+       · bar: 항목 2~5개 비교·추이 / before_after: 전·후 2개 (작은 변화를 체감시킬 때) / count: 개수를 블록으로 보여줄 때(최대 500)
+       · value는 단위 없는 숫자, display는 카드에 보일 글자, note는 증감률 등 짧게. 강조할 항목 1개만 highlight true.
+     story — {"kind": "story", "sticker": "근데 왜 그랬냐면", "title": "...", "style": "timeline | flow",
+       "steps": [{"tag": "2025", "head": "20자 이내", "body": "40자 이내", "tone": "bad | good | neutral"}], "image_query": "..."}
+       · timeline: 시간 순 3~4단계 / flow: 1→2→3 과정 3단계 (tag 없어도 됨)
+     compare — {"kind": "compare", "sticker": "이게 얼마나 대단하냐면", "title": "...",
+       "left": {"name": "이정후", "sub": "2022 · 키움", "value": "7.5억"},
+       "right": {"name": "김도영", "sub": "2027 · KIA", "value": "8억", "highlight": true, "badge": "NEW"},
+       "note": "보충 한 문장", "image_query": "..."}
+  closer — {"kind": "closer", "sticker": "오늘의 한 줄", "title": "위트 있는 한 줄 2~3줄(*강조* 1곳)", "body": "핵심 숫자를 담은 한 문장"}
+
+[톤]
+- 스티커는 말 걸듯이: "근데 왜 깎였냐면", "350kg 감이 안 온다면", "이게 얼마나 대단하냐면", "그래서 얼마나 늘었냐면".
+- 마지막 한 줄은 기사 전체를 꿰는 재치 있는 문장. 예) "다쳐서 깎인 연봉,\\n*홈런 45개*로\\n갚았다". 질문·댓글 유도로 끝내지 않는다.
+- 한자 약어 금지(카드 글꼴에 한자가 없다).
+
+[사실성 — 위트보다 우선]
+- 위트는 표현에서만. 숫자·이름·날짜·비교 대상은 기사 또는 웹 검색으로 확인된 것만 쓴다.
+- 환산(예: 350kg = 1kg 골드바 350개)은 단순 계산만 하고 note에 '(환산)'을 붙인다.
+- 의혹·혐의는 의혹·혐의로 쓴다.
+
+[사진]
+- 카드마다 서로 다른 장면의 image_query: summary=장소·기관 전경, chart=주제 분위기 컷(배경으로 흐리게 깔림), story=사건 장면, compare=비교 대상. closer는 사진 없음."""
+
+
+
+def sense_cards(total: int) -> str:
+    """카드 장수(표지 포함) 설정에 맞춘 센스 카드 지침.
+    2장: 표지+요약 / 3장: 표지+요약+한 줄 / 4장 이상: 표지+요약+중간 카드(N-3장)+한 줄."""
+    total = max(2, int(total))
+    n = total - 1
+    if n == 1:
+        order = "순서: summary 1장."
+    elif n == 2:
+        order = "순서: summary → closer."
+    else:
+        mid = n - 2
+        order = (f"순서: summary → 중간 카드 {mid}장(chart·story·compare 중에서) → closer. "
+                 + ("중간 카드 1장이면 이 주제의 가장 강한 숫자/반전을 보여줄 종류 하나로."
+                    if mid == 1 else "중간 카드는 '숫자 → 이야기 → 체감 비교'처럼 흐름 있게."))
+    return SENSE_CARDS.replace("<<SLIDES>>", str(n)).replace("<<TOTAL>>", str(total)).replace("<<ORDER>>", order)

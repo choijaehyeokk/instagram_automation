@@ -46,6 +46,41 @@ def clear_auto_solid(post: Post) -> None:
         post.extra["style_override"] = over
 
 
+SENSE_ORDER = ("summary", "chart", "story", "compare", "closer")
+
+
+def sense_slides(data: dict, limit: int, log=print) -> list:
+    """센스 카드 JSON → Slide 5장. title/body에는 글자만 따로 넣어 캡션·릴스 길이 계산·예전 화면에서도 쓰이게."""
+    from instagen.core.models import Slide
+
+    out = []
+    for x in data.get("slides") or []:
+        if not isinstance(x, dict):
+            continue
+        kind = x.get("kind") if x.get("kind") in SENSE_ORDER else "story"
+        d = {k: v for k, v in x.items() if k not in ("kind", "title", "body", "image_query")}
+        if kind == "summary":
+            body = " / ".join(f"{r.get('q', '')} {r.get('a', '')}" for r in d.get("rows") or [] if isinstance(r, dict))
+        elif kind == "chart":
+            body = ", ".join(f"{i.get('label', '')} {i.get('display', i.get('value', ''))}"
+                             for i in d.get("items") or [] if isinstance(i, dict)) or str(d.get("count", ""))
+            body = (body + ". " + str(d.get("note", ""))).strip(". ")
+        elif kind == "story":
+            body = " → ".join(str(st.get("head", "")) for st in d.get("steps") or [] if isinstance(st, dict))
+        elif kind == "compare":
+            l, r = d.get("left") or {}, d.get("right") or {}
+            body = f"{l.get('name', '')} {l.get('value', '')} vs {r.get('name', '')} {r.get('value', '')}. {d.get('note', '')}".strip()
+        else:
+            body = str(x.get("body", ""))
+        out.append(Slide(title=str(x.get("title", "")), body=body, kind=kind, data=d,
+                         image_query="" if kind == "closer" else str(x.get("image_query", ""))))
+    if len(out) > limit and limit >= 2 and out[-1].kind == "closer":   # 넘치면 마지막 한 줄은 살리고 중간을 줄인다
+        out = out[:limit - 1] + [out[-1]]
+    if len(out) < limit:
+        log(f"⚠️ 내용 카드가 {len(out)}장만 나왔습니다 (설정 {limit}장).")
+    return out[:limit]
+
+
 class NewsMagazineConcept(Concept):
     name = "news"
     description = "오늘의 대한민국 10대 이슈 매거진 (실사진 + 요약 자막 + 두괄식 본문)"
@@ -248,7 +283,27 @@ class NewsMagazineConcept(Concept):
         return posts
 
     # ---------- 공통 ----------
+    @property
+    def sense(self) -> bool:
+        """계정 스타일이 '센스 카드뉴스'(6장 구성)인지."""
+        return (self.account.style or {}).get("layout") == "sense"
+
+    def copy_tone_hint(self, slides: bool = True) -> str:
+        if not self.sense:
+            return super().copy_tone_hint(slides)
+        n = int(self.account.options.get("slides", 6))
+        base = super().copy_tone_hint(slides=False)
+        return base + ("\n\n" + prompts.sense_cards(n) if n > 1 else "")
+
+    def slides_from(self, data: dict) -> list:
+        if not self.sense:
+            return super().slides_from(data)
+        return sense_slides(data, max(0, int(self.account.options.get("slides", 6)) - 1), self.log)
+
     def _post_from(self, pid: str, data: dict, category: str, sources: list, extra: dict) -> Post:
+        if self.sense:
+            extra = {**extra, "sticker": str(data.get("sticker", ""))[:20],
+                     "cover_points": [p for p in data.get("cover_points") or [] if isinstance(p, dict)][:5]}
         return Post(id=pid, concept=self.name, headline=data["headline"], subline=data.get("subline", ""),
                     caption=self.no_question_ending(data["caption"]), category=data.get("category") or category,
                     hashtags=data.get("hashtags", []), image_query=" | ".join(data.get("image_queries", [])),
