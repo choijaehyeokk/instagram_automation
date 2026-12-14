@@ -77,22 +77,31 @@ class NewsMagazineConcept(Concept):
             scope = "·".join(cats) if cats else "전체"
             n_pub = len({it.get("publisher") for it in items})
             self.log(f"{today_kst()} 발행 기사 {len(items)}건 · 언론사 {n_pub}곳 수집 ({scope}) → 이슈 {count}개 선정 중…")
-            items.sort(key=lambda it: -it.get("coverage", 1))
+            hot = self.account.options.get("pick", "hot") == "hot"
+            if hot:   # 보도량 + '오잉?' 훅 점수 순 → 도파민 도는 기사가 앞쪽 후보에 들어가게
+                items = collector.hot_order(items)
+            else:
+                items.sort(key=lambda it: -it.get("coverage", 1))
             lines = "\n".join(
                 f"[{it['id']}] ({it['publisher']}{', ' + it['category'] if it.get('category') else ''}"
-                f"{', 보도 ' + str(it['coverage']) + '곳' if it.get('coverage', 1) > 1 else ''}) "
+                f"{', 보도 ' + str(it['coverage']) + '곳' if it.get('coverage', 1) > 1 else ''}"
+                f"{', 훅 ' + str(it['hook']) if hot else ''}) "
                 f"{it['title']} | {it['summary'][:120]}" for it in collector.spread(items, 400))
             scope_rule = (f"선택 분야: {', '.join(cats)}. 이 분야에 해당하는 이슈만 고르고, category는 이 중 하나로 적는다. "
-                          "분야별 개수는 맞추지 말고 이슈도(여러 매체 보도, 파급력) 순으로 고른다."
+                          + ("분야별 개수는 맞추지 말고 흥미(도파민)와 이슈도를 함께 보고 고른다." if hot else
+                             "분야별 개수는 맞추지 말고 이슈도(여러 매체 보도, 파급력) 순으로 고른다.")
                           if cats else "분야: 전체. 정치·사회에 치우치지 않게 경제, IT·과학, 생활·문화, 연예, 스포츠 이슈도 "
-                          "적절히 섞는다 (정치·사회·국제는 각각 최대 2개). 같은 분야 안에서는 이슈도 순. "
+                          f"적절히 섞는다 (정치 최대 {1 if hot else 2}개, 사회·국제는 각각 최대 2개). "
+                          f"같은 분야 안에서는 {'흥미·이슈도' if hot else '이슈도'} 순. "
                           f"category는 다음 중 하나: {', '.join(collector.CATEGORIES)}.")
             from instagen.core import posted
 
             hist = posted.history(self.account, log=self.log)
             recent = self._recent_issues()
-            result = LLM(light=True).json(prompts.SELECT_SYSTEM, prompts.SELECT_USER.format(
+            result = LLM(light=True).json(prompts.SELECT_SYSTEM if hot else prompts.SELECT_SYSTEM_ISSUE,
+                                          prompts.SELECT_USER.format(
                 date=today_kst(), count=len(items), items=lines, n=count + 8, scope=scope_rule,
+                order="흥미·이슈도" if hot else "이슈도",
                 recent=("\n".join(f"- {r}" for r in recent[:60]) or "- (없음)") + posted.prompt_block(hist, 40)))
             by_id = {it["id"]: it for it in items}
             issues = []
@@ -103,7 +112,7 @@ class NewsMagazineConcept(Concept):
             issues = [i for i in issues if i.get("title", "") in fresh] or issues
             # 이미 올린 게시물과 같은·비슷한 이슈는 뒤로 (새 소식이 먼저 뽑히게)
             issues = posted.rank_by_novelty(issues, lambda i: i.get("title", ""), hist, self.log)
-            issues = collector.balance(issues, count, cats)
+            issues = collector.balance(issues, count, cats, hot=hot)
             mix = {}
             for iss in issues:
                 mix[iss.get("category", "")] = mix.get(iss.get("category", ""), 0) + 1
@@ -114,7 +123,8 @@ class NewsMagazineConcept(Concept):
             save_json(self.dir / "raw_items.json", items)
         save_json(self.dir / "issues.json", {"date": today_kst(), "issues": issues})
         for iss in issues:
-            self.log(f"{iss['rank']:>2}. [{iss.get('category', '')}] {iss['title']}")
+            hook = f"  — {iss['hook']}" if iss.get("hook") else ""
+            self.log(f"{iss['rank']:>2}. [{iss.get('category', '')}] {iss['title']}{hook}")
         return issues
 
     def _recent_issues(self) -> list[str]:
@@ -157,6 +167,8 @@ class NewsMagazineConcept(Concept):
             try:
                 data = llm.json(prompts.WRITE_SYSTEM + self.copy_tone_hint(), prompts.WRITE_USER.format(
                     date=today_kst(), rank=iss["rank"], category=iss.get("category", ""), title=iss["title"],
+                    hook=(f"독자가 궁금해할 포인트: {iss['hook']} — 헤드라인이 이 궁금증을 건드리되 답은 사실로만.\n"
+                          if iss.get("hook") else ""),
                     items=items_txt), web_search=web_search)
                 srcs = data.get("sources") or [{"title": it["title"], "url": it["url"], "publisher": it["publisher"]}
                                                for it in iss.get("items", [])]

@@ -87,7 +87,8 @@ def default_style(concept: str) -> dict[str, Any]:
 
 def default_options(concept: str) -> dict[str, Any]:
     if concept == "news":
-        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False, "categories": []}
+        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False, "categories": [],
+                "pick": "hot"}   # pick: hot = 도파민(흥미) 우선 / issue = 이슈도(보도량) 우선
     if concept == "factual":
         return {"count": 3, "language": "한국어", "curiosity": True}
     if concept == "quiz":
