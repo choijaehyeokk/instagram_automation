@@ -808,3 +808,15 @@ def test_factual_click_score_filter(A):
     assert [d["title"] for d in out] == ["라면 1위는 베트남", "로또 실수령"]
     assert len(c.filter_items([mk("가", 3), mk("나", 5)], [])) == 2
     assert click_score({"spec": {}}) == 7
+
+
+def test_factual_cover_kicker():
+    """표지 후킹 장치: 스티커(kicker)·티저(cover_sub)·버튼 문구(cta)가 있으면 표지가 달라진다."""
+    from instagen.concepts.factual import render
+
+    base = {"type": "bars", "hook": "라면 1위,\n*한국 아님*", "subtitle": "단위: 개",
+            "items": [{"label": "a", "value": 1}, {"label": "b", "value": 2}]}
+    plain = render(base, "@x", hook_only=True)
+    hooked = render({**base, "kicker": "의외 주의", "cover_sub": "일본도 *아님*", "cta": "1위 공개"}, "@x", hook_only=True)
+    assert plain.size == hooked.size == (1080, 1350)
+    assert plain.tobytes() != hooked.tobytes()

@@ -1328,6 +1328,43 @@ CHARTS = {"table": _table, "tier": _tier, "bars": _bars, "column": _column, "lin
 FEED_H = D.CANVAS_H   # 모든 화면은 4:5 캔버스 (피드 게시물 그대로, 릴스는 세이프존 안에 붙임)
 
 
+def _kicker(img: Image.Image, cx: float, y: float, text: str, size: int = 46) -> float:
+    """표지 헤드라인 위 스티커 (예: '의외 주의'). 살짝 기울인 남색 알약 + 흰 글씨. 그린 높이를 돌려준다."""
+    text = str(text or "").strip()
+    if not text:
+        return 0
+    kf = D.font(FONT, "black", size)
+    w, h = int(kf.getlength(text) + size * 1.4), int(size * 1.7)
+    tag = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    td = ImageDraw.Draw(tag)
+    td.rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2, fill=NAVY)
+    td.text((size * 0.7, h / 2 - size * 0.62), text, font=kf, fill="white")
+    tag = tag.rotate(3, expand=True, resample=Image.BICUBIC)
+    img.paste(tag, (int(cx - tag.width / 2), int(y)), tag)
+    return tag.height
+
+
+def _cover_sub(img, d, spec: dict, y: float, size: int = 46) -> float:
+    """표지 티저 한 줄(cover_sub, 오답을 지우거나 궁금증을 키우는 말) + 작은 기준·단위. 다음 y를 돌려준다."""
+    teaser = str(spec.get("cover_sub") or "").strip()
+    if teaser:
+        tf = D.font(FONT, "black", size)
+        while _rich_width(teaser, tf) > D.W - 2 * M and tf.size > 30:
+            tf = D.font(FONT, "black", tf.size - 2)
+        _rich(d, D.W / 2, y + 30, teaser, tf, color="#30353D")
+        y += 30 + tf.size * 1.2
+        if spec.get("subtitle"):
+            sf = D.font(FONT, "bold", 32)
+            D.center_text(d, D.W / 2, y + 12, str(spec["subtitle"]), sf, SUB)
+            y += 12 + 32
+        return y
+    if spec.get("subtitle"):
+        sf = D.font(FONT, "bold", 44)
+        D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
+        y += 40 + 44
+    return y
+
+
 def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p: float = 1.0,
            hook_only: bool = False, height: int = D.CANVAS_H, curiosity: bool = False) -> Image.Image:
     """height=1920 릴스(9:16), height=1350 피드 게시물(4:5, 자르기 없이 올라가는 크기)."""
@@ -1346,15 +1383,18 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         hf = _headline_font(lines, 104, D.W - 2 * M)
         lh = hf.size * 1.14
         y = 726
+        _kicker(img, D.W / 2, 640, spec.get("kicker", ""), 42)
         mask = mask_words(spec) if curiosity else None
         for ln in lines:
             _rich(d, D.W / 2, y, ln, hf, mask=mask, img=img)
             y += lh
-        if spec.get("subtitle"):
+        if spec.get("cover_sub"):
+            y = _cover_sub(img, d, spec, y - 12, 42)
+        elif spec.get("subtitle"):
             sf = D.font(FONT, "bold", 40)
             D.center_text(d, D.W / 2, y + 18, str(spec["subtitle"]), sf, "#30353D")
             y += 18 + 40
-        kind = {"versus": "대결 공개", "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), "데이터 공개")
+        kind = spec.get("cta") or {"versus": "대결 공개", "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), "데이터 공개")
         pf = D.font(FONT, "black", 40)
         w = pf.getlength(kind) + 86
         y = min(y, height - 270)
@@ -1371,12 +1411,12 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
         for ln in lines:
             _rich(d, D.W / 2, y, ln, hf, mask=mask, img=img)
             y += lh
-        D.paste_gradient_rounded(img, (D.W / 2 - 60, (height - lh * len(lines)) / 2 - 210, D.W / 2 + 60,
-                                       (height - lh * len(lines)) / 2 - 196), SKY, MINT, 7)
-        if spec.get("subtitle"):
-            sf = D.font(FONT, "bold", 44)
-            D.center_text(d, D.W / 2, y + 40, str(spec["subtitle"]), sf, "#30353D")
-            y += 40 + 44
+        top = (height - lh * len(lines)) / 2 - 140
+        if spec.get("kicker"):
+            _kicker(img, D.W / 2, top - 112, spec["kicker"])
+        else:
+            D.paste_gradient_rounded(img, (D.W / 2 - 60, top - 70, D.W / 2 + 60, top - 56), SKY, MINT, 7)
+        y = _cover_sub(img, d, spec, y)
         hook_icons = [it for it in (spec.get("items") or spec.get("nodes") or spec.get("sides") or []) if _has_icons([it])][:5]
         hook_icons.sort(key=lambda it: str(it.get("label", "")))  # 순위 순서대로 보여주면 답이 드러나서 가나다순
         if hook_icons:
@@ -1387,7 +1427,7 @@ def render(spec: dict, handle: str, logo: str = "", shown: int | None = None, p:
             for k, it in enumerate(hook_icons):
                 _icon(img, d, it, sx + k * step_x, y + 70 + r, r, idx=k)
             y += 2 * r + 50
-        kind = {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
+        kind = spec.get("cta") or {"tier": "티어 공개", "bars": "비교 공개", "column": "비교 공개", "line": "변화 공개",
                 "donut": "비중 공개", "versus": "대결 공개", "picto": "결과 공개", "map": "지도 공개", "tree": "구조 공개",
                 "matchup": "1:1 대결 공개"}.get(spec.get("type", ""), f"TOP {steps_of(spec)} 공개")
         pf = D.font(FONT, "black", 44)

@@ -139,6 +139,13 @@ items·nodes(·act2.chart.items)의 각 항목에 "icon"을 단다. 화면에 �
   헤드라인만 보고는 답을 알 수 없어야 한다(궁금증 갭). 아는 이름 또는 '나·내·직장인·20대' 같은 대입 단어를 넣는다.
   좋은 예) "인스타 팔로워 1위,\\n*사람*이 아니다" / "넷플릭스 역대 1위 영화,\\n*이것*이었다" / "라면 제일 많이 먹는 나라,\\n*한국*이 아니다" / "로또 1등 20억,\\n통장엔 *13.7억*" / "연봉 1억 직장인,\\n100명 중 *몇 명*?"
   나쁜 예) "출산율 *10년*,\\n이렇게 떨어졌다" (뉴스 제목) / "한국 가구\\n*3곳 중 1곳*은 혼자 산다" (답을 다 말함, 대입 안 됨)
+  후킹을 세게: 한 줄 10자 안팎으로 짧게, 구어체로 끊는다("~아님", "실화다", "=", "?"). 첫 단어는 아는 이름이나 충격 숫자.
+  설명형("~의 변화", "~ 비교", "~ 현황")은 쓰지 않는다.
+- kicker: 표지 헤드라인 위 스티커 한 마디 (8자 이내). 예) "의외 주의", "이건 몰랐지", "맞혀보세요", "숫자로 증명", "이제는 옛말".
+  근거 없는 숫자("99%가 모름" 등)는 넣지 않는다.
+- cover_sub: 표지 헤드라인 아래 티저 한 줄 (20자 이내, 핵심 1곳 *별표*). 오답을 지우거나 궁금증을 키운다.
+  예) "메시도 아님. *사람이 아님.*", "리니지 아님. 메이플 아님.", "한국에서 시키면 *2개 반*". 숫자는 차트와 일치해야 한다.
+- cta: 표지 버튼 문구 (7자 이내). 예) "1위 공개", "정체 공개", "실수령 공개", "정답 공개"
 - hook_mask: 표지에서 '궁금증 설정'이 켜져 있을 때 네모로 가릴 강조어 목록. 보통 결과 숫자 1개 (예: ["306만 원"]).
   헤드라인이 질문형이면 빈 배열 [].
 - title: 짧은 제목 (게시물 목록용), subtitle: "2023년 기준 · 단위: 만원", category: "돈 · 한국"처럼 분야 · 범위
@@ -162,7 +169,7 @@ items·nodes(·act2.chart.items)의 각 항목에 "icon"을 단다. 화면에 �
 {"posts": [{"title": "...", "caption": "...", "hashtags": ["..."],
   "spec": {"click": {"score": 8, "angle": "flip", "why": "..."}, "scope": "wide|narrow", "story": "myth|countdown|timeline|map|scale|versus|classic",
            "type": "table|tier|bars|column|line|donut|versus|picto|map|tree|matchup", "nodes": [], "sides": [], "rows": [], "cover_photo": "wiki:... 또는 stock:...", "category": "...", "hook": "...", "title": "...", "subtitle": "...", "unit": "만원",
-           "columns": [], "items": [], "tiers": [], "highlight": 0, "guess": {}, "myth": {}, "scale": {}, "hook_mask": [], "insight": "...", "note": "",
+           "columns": [], "items": [], "tiers": [], "highlight": 0, "guess": {}, "myth": {}, "scale": {}, "hook_mask": [], "kicker": "...", "cover_sub": "...", "cta": "...", "insight": "...", "note": "",
            "act2": {"tag": "...", "title": "...", "chart": {} 또는 "points": []}, "takeaway": "...",
            "source": "...", "source_url": "https://..."}}]}
 """
