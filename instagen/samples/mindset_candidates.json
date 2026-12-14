@@ -1,169 +1,300 @@
 {
- "meta": {
-  "date": "sample"
- },
- "posts": [
-  {
-   "id": "01",
-   "concept": "mindset",
-   "headline": "핑계는 많았다\n결과는 없었다",
-   "subline": "",
-   "caption": "핑계는 많았다 결과는 없었다\n\n시간이 없었다, 컨디션이 안 좋았다, 상황이 안 됐다.\n\n다 맞는 말이다. 그래서 바뀐 게 하나도 없다.\n\n결과 앞에서 이유는 아무도 안 묻는다.\n\n오늘 미룬 일 하나, 자기 전에 끝내라.",
-   "category": "discipline",
-   "hashtags": [
-    "#자기계발",
-    "#마인드셋",
-    "#동기부여",
-    "#멘탈",
-    "#자기관리",
-    "#운동하는남자",
-    "#BECOMING"
-   ],
-   "image_query": "",
-   "sources": [],
-   "extra": {
-    "keyword": "",
-    "author": "",
-    "form": "split",
-    "quote_en": "",
-    "panel_query": ""
-   },
-   "image": {}
+  "meta": {
+    "date": "sample"
   },
-  {
-   "id": "02",
-   "concept": "mindset",
-   "headline": "가는 길을 막는 것이\n곧 길이 된다.",
-   "subline": "",
-   "caption": "가는 길을 막는 것이 곧 길이 된다.\n\n막힌 게 아니다. 그게 네가 가야 할 방향이다.\n불편한 일일수록 너를 바꾼다.\n\n오늘 할 일: 미뤄둔 가장 불편한 일 하나를 먼저 해라.",
-   "category": "stoic",
-   "hashtags": [
-    "#자기계발",
-    "#마인드셋",
-    "#동기부여",
-    "#멘탈",
-    "#자기관리",
-    "#운동하는남자",
-    "#BECOMING"
-   ],
-   "image_query": "",
-   "sources": [],
-   "extra": {
-    "keyword": "",
-    "author": "마르쿠스 아우렐리우스",
-    "form": "quote",
-    "quote_en": "",
-    "panel_query": ""
-   },
-   "image": {}
-  },
-  {
-   "id": "03",
-   "concept": "mindset",
-   "headline": "내일부터라고 했다\n그게 일 년 전이다",
-   "subline": "",
-   "caption": "내일부터라고 했다 그게 일 년 전이다\n\n월요일, 다음 달, 새해. 시작할 날은 늘 조금 뒤에 있었다.\n\n준비가 덜 된 게 아니다. 하기 싫었던 거다.\n\n일 년 뒤의 너도 똑같은 말을 하고 있을 거다.\n\n지금 10분, 시작해라.",
-   "category": "resilience",
-   "hashtags": [
-    "#자기계발",
-    "#마인드셋",
-    "#동기부여",
-    "#멘탈",
-    "#자기관리",
-    "#운동하는남자",
-    "#BECOMING"
-   ],
-   "image_query": "",
-   "sources": [],
-   "extra": {
-    "keyword": "",
-    "author": "",
-    "form": "split",
-    "quote_en": "",
-    "panel_query": ""
-   },
-   "image": {}
-  },
-  {
-   "id": "04",
-   "concept": "mindset",
-   "headline": "기분은 사정이고,\n할 일은 의무다.",
-   "subline": "",
-   "caption": "기분은 사정이고, 할 일은 의무다.\n\n오늘은 하기 싫다. 그 기분, 진짜다.\n\n근데 네 기분 때문에 일이 기다려 주진 않는다.\n\n기분 좋을 때만 하는 건 취미다.\n\n오늘 할 일 목록 맨 위 하나, 기분 묻지 말고 해라.",
-   "category": "hard_truth",
-   "hashtags": [
-    "#자기계발",
-    "#마인드셋",
-    "#동기부여",
-    "#멘탈",
-    "#자기관리",
-    "#운동하는남자",
-    "#BECOMING"
-   ],
-   "image_query": "",
-   "sources": [],
-   "extra": {
-    "keyword": "",
-    "author": "",
-    "form": "cinema",
-    "quote_en": "",
-    "panel_query": ""
-   },
-   "image": {}
-  },
-  {
-   "id": "05",
-   "concept": "mindset",
-   "headline": "아무도 안 구해준다\n그러니까 네가 해라",
-   "subline": "",
-   "caption": "아무도 안 구해준다 그러니까 네가 해라\n\n누가 기회를 줄 거라고, 때가 올 거라고 기다렸다.\n\n안 온다. 네 인생에 제일 관심 있는 사람은 너다.\n\n기다린 시간만큼 뒤처진다.\n\n오늘 직접 연락 하나, 지원서 하나, 첫 줄 하나. 네 손으로 해라.",
-   "category": "ambition",
-   "hashtags": [
-    "#자기계발",
-    "#마인드셋",
-    "#동기부여",
-    "#멘탈",
-    "#자기관리",
-    "#운동하는남자",
-    "#BECOMING"
-   ],
-   "image_query": "",
-   "sources": [],
-   "extra": {
-    "keyword": "",
-    "author": "",
-    "form": "split",
-    "quote_en": "",
-    "panel_query": ""
-   },
-   "image": {}
-  },
-  {
-   "id": "06",
-   "concept": "mindset",
-   "headline": "혼자 버틴 시간이\n결국 너를 세운다.",
-   "subline": "",
-   "caption": "혼자 버틴 시간이 결국 너를 세운다.\n\n아무도 안 보는 새벽, 아무도 모르는 노력.\n\n외롭다는 건 핑계가 안 된다. 그 시간이 너를 만든다.\n\n무리에서 빠져나와야 네 길이 보인다.\n\n오늘 한 시간, 휴대폰 끄고 네 일에만 붙어 있어라.",
-   "category": "solitude",
-   "hashtags": [
-    "#자기계발",
-    "#마인드셋",
-    "#동기부여",
-    "#멘탈",
-    "#자기관리",
-    "#운동하는남자",
-    "#BECOMING"
-   ],
-   "image_query": "",
-   "sources": [],
-   "extra": {
-    "keyword": "",
-    "author": "",
-    "form": "cinema",
-    "quote_en": "",
-    "panel_query": ""
-   },
-   "image": {}
-  }
- ]
+  "posts": [
+    {
+      "id": "01",
+      "concept": "mindset",
+      "headline": "새벽 4시의 LA를\n본 적 있나?",
+      "caption": "다들 자고 있을 때, 코비는 이미 땀을 흘리고 있었다.\n왜 그렇게 잘하냐는 질문에 그는 대답 대신 되물었다.\n\n재능 얘기는 핑계다.\n남들 잘 때 한 시간, 그게 차이의 전부다.\n\n알람 끄고 다시 누운 건 너다.\n그 한 시간은 다른 놈이 가져갔다.\n\n내일 알람 30분 당겨라. 그리고 끄지 마라.\n\n— 코비 브라이언트",
+      "subline": "",
+      "category": "discipline",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "city night empty street 4am|basketball court night",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "코비 브라이언트",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "Do you know what Los Angeles looks like at 4 a.m.?",
+        "quote_ref": "새벽 4시의 LA를 본 적 있나?",
+        "quote_kind": "modern"
+      }
+    },
+    {
+      "id": "02",
+      "concept": "mindset",
+      "headline": "좋은 사람이 무엇인지 논하지 마라.\n그런 사람이 되어라.",
+      "caption": "전쟁터 막사, 로마 황제가 밤마다 자기 자신에게 쓴 일기.\n남에게 보여주려고 쓴 글이 아니다.\n\n어떤 남자가 될지 떠드는 건 쉽다.\n되는 건 말이 아니라 오늘 하는 짓으로 정해진다.\n\n좋은 아버지, 좋은 동료, 좋은 남편. 계획 말고 행동으로.\n\n오늘 한 약속 하나, 말없이 지켜라.\n\n— 마르쿠스 아우렐리우스",
+      "subline": "",
+      "category": "stoic",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "roman statue marble|military tent night",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "마르쿠스 아우렐리우스",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "Waste no more time arguing what a good man should be. Be one.",
+        "quote_ref": "좋은 사람이 무엇인지 논하지 마라. 그런 사람이 되어라.",
+        "quote_kind": "classic"
+      }
+    },
+    {
+      "id": "03",
+      "concept": "mindset",
+      "headline": "싸움이 급하다.\n내 죽음을 알리지 마라.",
+      "caption": "노량 해전, 총탄이 가슴을 뚫었다.\n쓰러진 장수가 마지막으로 남긴 건 자기 걱정이 아니었다.\n\n아프다는 말은 싸움이 끝나고 해도 늦지 않다.\n네 사정으로 판을 멈추지 마라.\n\n몸이 무겁고 기분이 바닥이어도, 맡은 일은 남아 있다.\n\n오늘 맡은 일, 끝까지 네 손으로 마무리해라.\n\n— 이순신",
+      "subline": "",
+      "category": "resilience",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "naval battle sea smoke|stormy sea dark",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "이순신",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "",
+        "quote_ref": "싸움이 급하다. 내 죽음을 알리지 마라.",
+        "quote_kind": "classic"
+      }
+    },
+    {
+      "id": "04",
+      "concept": "mindset",
+      "headline": "아무것도 내주지 마라.\n그리고 전부 빼앗아라.",
+      "caption": "100만 대군 앞에 선 300명.\n도망칠 길도, 지원군도 없었다. 스파르타의 왕은 물러서는 대신 이렇게 외쳤다.\n\n협상하듯 살면 평생 협상만 한다.\n네 시간, 네 자리, 네 몫. 아무도 거저 안 준다.\n\n원하는 게 있으면 가서 가져와라.\n\n미뤄 둔 연봉 협상, 지원서, 제안서. 오늘 하나 던져라.\n\n— 영화 〈300〉(2006) 중 레오니다스의 대사",
+      "subline": "",
+      "category": "ambition",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "spartan shield spear|greek helmet dark",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "레오니다스 · 영화 〈300〉",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "Give them nothing, but take from them everything!",
+        "quote_ref": "아무것도 내주지 마라. 그리고 전부 빼앗아라.",
+        "quote_kind": "film"
+      }
+    },
+    {
+      "id": "05",
+      "concept": "mindset",
+      "headline": "아무 일도…\n없었다.",
+      "caption": "선장이 받아야 할 고통을 혼자 전부 떠안았다.\n피투성이로 선 채, 무슨 일이 있었냐는 물음에 돌아온 대답.\n\n진짜 무거운 건 말하지 않는다.\n떠벌리는 순간, 버틴 게 아니라 생색이 된다.\n\n가족을 위해 삼킨 것들, 아무도 몰라도 된다.\n\n오늘 힘든 거, 남한테 풀지 말고 네 안에서 끝내라.\n\n— 만화 〈원피스〉 중 롤로노아 조로의 대사",
+      "subline": "",
+      "category": "solitude",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "man standing alone ruins|blood sword dark|katana dark",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "롤로노아 조로 · 만화 〈원피스〉",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "",
+        "quote_ref": "아무 일도… 없었다.",
+        "quote_kind": "comic"
+      }
+    },
+    {
+      "id": "06",
+      "concept": "mindset",
+      "headline": "인간은 파멸할 수는 있어도\n패배하지는 않는다.",
+      "caption": "84일 동안 한 마리도 못 잡은 늙은 어부.\n사흘을 싸워 잡은 청새치를 상어 떼가 뜯어 먹는 동안 그는 이렇게 말했다.\n\n결과는 뺏길 수 있다.\n싸운 놈이라는 사실은 아무도 못 뺏는다.\n\n망한 프로젝트, 떨어진 시험, 날린 돈. 그걸로 네가 끝난 게 아니다.\n\n오늘 다시 바다로 나가라. 하던 거, 다시 시작해라.\n\n— 소설 〈노인과 바다〉(1952) 중 산티아고의 대사",
+      "subline": "",
+      "category": "resilience",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "old fisherman boat sea|fishing boat storm",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "산티아고 · 소설 〈노인과 바다〉",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "A man can be destroyed but not defeated.",
+        "quote_ref": "인간은 파멸할 수는 있어도 패배하지는 않는다.",
+        "quote_kind": "book"
+      }
+    },
+    {
+      "id": "07",
+      "concept": "mindset",
+      "headline": "판결을 내린 자가\n직접 칼을 휘둘러야 한다.",
+      "caption": "탈영병을 처형하는 날, 영주는 칼을 부하에게 맡기지 않았다.\n어린 아들 앞에서 직접 칼을 들고, 이렇게 말했다.\n\n결정은 네가 해 놓고 뒷감당은 남한테 미루지 마라.\n결정한 놈이 책임진다. 그게 남자다.\n\n팀원 탓, 상사 탓, 집안 탓. 네 이름 걸린 일이면 네 몫이다.\n\n오늘 네가 내린 결정 하나, 끝까지 네가 책임져라.\n\n— 드라마 〈왕좌의 게임〉(2011) 중 에다드 스타크의 대사",
+      "subline": "",
+      "category": "hard_truth",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "sword snow|medieval castle winter",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "에다드 스타크 · 드라마 〈왕좌의 게임〉",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "The man who passes the sentence should swing the sword.",
+        "quote_ref": "판결을 내린 자가 직접 칼을 휘둘러야 한다.",
+        "quote_kind": "drama"
+      }
+    },
+    {
+      "id": "08",
+      "concept": "mindset",
+      "headline": "내일만 사는 놈은\n오늘만 사는 놈한테 죽는다.",
+      "caption": "아이 하나를 구하러 혼자 조직 한가운데로 들어간 남자.\n수십 명 앞에서 그가 한 말.\n\n언젠가, 다음에, 여유 생기면.\n내일만 보는 동안, 오늘을 사는 놈이 네 자리를 가져간다.\n\n준비는 끝났다. 남은 건 하느냐 마느냐다.\n\n미뤄 둔 그거, 오늘 끝내라.\n\n— 영화 〈아저씨〉(2010) 중 차태식의 대사",
+      "subline": "",
+      "category": "ambition",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "man silhouette dark alley|knife dark|rain night street",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "차태식 · 영화 〈아저씨〉",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "",
+        "quote_ref": "내일만 사는 놈은 오늘만 사는 놈한테 죽는다.",
+        "quote_kind": "film"
+      }
+    },
+    {
+      "id": "09",
+      "concept": "mindset",
+      "headline": "영감님의 영광의 시대는 언제였죠?\n난… 지금입니다.",
+      "caption": "등이 부서져 선수 생명이 걸린 순간.\n교체해 주겠다는 감독에게 빨간 머리 1학년은 이렇게 말하고 코트로 돌아갔다.\n\n예전에 잘나갔던 얘기, 나중에 잘될 얘기. 다 필요 없다.\n네가 뛸 수 있는 건 지금뿐이다.\n\n몸 사리다 끝나는 경기가 제일 아깝다.\n\n오늘, 네 전성기처럼 뛰어라.\n\n— 만화 〈슬램덩크〉 중 강백호의 대사",
+      "subline": "",
+      "category": "resilience",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#명대사",
+        "#동기부여",
+        "#BECOMING"
+      ],
+      "image_query": "basketball court empty|basketball hoop night",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "강백호 · 만화 〈슬램덩크〉",
+        "form": "quote",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": "",
+        "quote_ref": "영감님의 영광의 시대는 언제였죠? 난… 지금입니다.",
+        "quote_kind": "comic"
+      }
+    },
+    {
+      "id": "10",
+      "concept": "mindset",
+      "headline": "다들 도망쳤다\n나는 남았다",
+      "caption": "일이 터졌다. 다들 바쁜 척 빠졌다.\n\n남은 놈이 결국 판을 가져간다.\n도망친 놈들은 다음에도 도망친다.\n\n힘든 자리에 남는 것, 그게 실력이다.\n\n오늘 다들 피하는 일 하나, 네가 맡아라.",
+      "subline": "",
+      "category": "ambition",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리",
+        "#BECOMING"
+      ],
+      "image_query": "",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "",
+        "form": "split",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": ""
+      }
+    },
+    {
+      "id": "11",
+      "concept": "mindset",
+      "headline": "약속은 입으로 하고,\n책임은 몸으로 진다.",
+      "caption": "\"다음에 밥 한번 먹자\", \"이번엔 진짜 한다\".\n말은 공짜다.\n\n남자의 말은 지켰을 때만 무게가 생긴다.\n지킬 자신 없으면 입을 닫아라.\n\n오늘 한 약속 하나, 시간 맞춰 지켜라.",
+      "subline": "",
+      "category": "hard_truth",
+      "hashtags": [
+        "#자기계발",
+        "#마인드셋",
+        "#동기부여",
+        "#남자의자기관리",
+        "#BECOMING"
+      ],
+      "image_query": "",
+      "image": {},
+      "sources": [],
+      "extra": {
+        "author": "",
+        "form": "cinema",
+        "keyword": "",
+        "panel_query": "",
+        "quote_en": ""
+      }
+    }
+  ]
 }

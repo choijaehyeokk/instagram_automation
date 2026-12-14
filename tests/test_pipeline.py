@@ -647,6 +647,66 @@ def test_mindset_quotes_from_library_only(A, fake):
     assert c.apply_quote({"form": "quote", "headline": "지어낸 명언", "author": "누군가", "caption": ""}, {}) is None
     assert c.apply_quote({"form": "split", "headline": "지쳤다\n그래도 한다", "caption": ""}, {})["headline"] == "지쳤다\n그래도 한다"
     assert all(isinstance(q, Quote) and q.types and len(q.ko.split("\n")) <= 2 for q in LIBRARY)
+def test_mindset_masculine_filter_and_library():
+    """에겐 말투(위로·감성·에세이)는 거르고, 상남자 단어(칼·링·전장)는 통과. 라이브러리는 출처·맥락·사진 단서를 가진다."""
+    from instagen.concepts.mindset import QUOTE_SHARE, is_clean
+    from instagen.concepts.mindset.quotes import LIBRARY
+
+    for soft in ("괜찮아, 천천히 가도 돼", "오늘은 점심 메뉴 하나 보내 본다", "수고했어 오늘도", "할 말이 없어진 것 같다"):
+        assert not is_clean(soft), soft
+    for hard in ("칼을 뽑았으면\n무라도 썰어라", "맞을 각오 없으면\n링에 오르지 마라", "지옥 같은 하루도\n끝은 난다"):
+        assert is_clean(hard), hard
+    assert QUOTE_SHARE == 1.0
+    assert len(LIBRARY) >= 80 and len({q.key for q in LIBRARY}) == len(LIBRARY)
+    for q in LIBRARY:
+        assert q.scene or q.wiki or q.photo, q.key                    # 출처에 맞는 사진 단서
+        if q.kind in ("film", "drama", "comic", "book"):
+            assert q.work and q.scene and not q.wiki, q.key           # 작품 스틸컷은 받지 않고 장면 사진으로
+    assert {"film", "comic", "drama", "modern", "classic"} <= {q.kind for q in LIBRARY}
+
+
+def test_mindset_quote_image_matches_source(A, fake, tmp_path, monkeypatch):
+    """명언형: ① sources/<작품명> 폴더 이미지 ② 인물은 위키 자유 라이선스 사진 ③ 작품은 장면 검색어."""
+    import instagen.concepts.mindset as M
+    from instagen.concepts import concept_for
+    from instagen.core.models import ImageAsset, Post
+    from PIL import Image
+
+    c = concept_for(A.first_of("mindset"))
+    monkeypatch.setattr(M, "SOURCES_DIR", tmp_path / "sources")
+    from instagen.concepts.mindset.quotes import LIBRARY
+    rocky = next(q for q in LIBRARY if q.work == "록키 발보아")
+    ali = next(q for q in LIBRARY if q.by == "무하마드 알리")
+
+    def post_for(q):
+        return Post(id="01", concept="mindset", headline=q.ko, caption="", category=q.types[0],
+                    extra={"quote_ref": q.key, "form": "quote", "author": q.credit()})
+
+    # ③ 작품 대사: 스틸컷 대신 작품에 맞는 장면 검색어로
+    seen = []
+    monkeypatch.setattr(c, "_hunt", lambda post, query, name, salt=0: seen.append(query) or None)
+    p = post_for(rocky)
+    c._attach_cover(p)
+    assert seen and seen[0] == rocky.scene and "boxing" in seen[0]
+
+    # ① 직접 넣은 공식 이미지가 있으면 그게 먼저
+    d = tmp_path / "sources" / rocky.folder
+    d.mkdir(parents=True)
+    Image.new("RGB", (40, 40)).save(d / "still.jpg")
+    p = post_for(rocky)
+    c._attach_cover(p)
+    assert p.image.path.endswith("still.jpg") and p.extra["source_photo"]
+
+    # ② 실존 인물: 위키백과 대표 사진(자유 라이선스) → 다운로드
+    got = ImageAsset(url="https://upload.wikimedia.org/x.jpg", source="wikimedia", license="Public domain", author="LOC")
+    monkeypatch.setattr(M.wikimedia, "entity_image", lambda name: got if name == "무하마드 알리" else None)
+    monkeypatch.setattr(M, "download", lambda a, d, n: ImageAsset(**{**a.__dict__, "path": str(tmp_path / "ali.jpg")}))
+    p = post_for(ali)
+    c._attach_cover(p)
+    assert p.image.license == "Public domain" and p.extra["source_photo"]
+    assert "Public domain" in p.full_caption()
+
+
 def test_timeattack_visual_kinds_checked_and_drawn():
     import json
 

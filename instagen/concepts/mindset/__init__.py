@@ -23,11 +23,19 @@ FALLBACK_QUERIES = (
     "city night lights", "stormy sea", "sunrise horizon", "rain window",
 )
 POOL = ROOT / "assets" / "mindset"
+SOURCES_DIR = POOL / "sources"     # 명언 출처(작품·인물)별로 직접 넣은 이미지: sources/<작품명 또는 인물명>/
+QUOTE_SHARE = 1.0                  # 자동생성 후보 중 명언·명대사 비율 기본값 (유명인·영화·만화 대사 위주)
 
 
-# 오그라들거나(허세·감성) 뜻이 흐린 문장을 거르는 금지어
-CRINGE_WORDS = ("전사", "짐승", "괴물", "1등", "왕좌", "승리자", "지옥", "피땀", "압도", "증명하라", "증명해라", "한계를 부",
-                "별이", "별처럼", "빛나", "꽃", "눈물", "그리움", "힘내", "할 수 있어", "넌 특별", "레벨이", "미친 듯")
+# 말랑한(위로·감성·에세이) 문장과 유치한 구호를 거르는 금지어. 상남자 톤이라 칼·링·전장·승부 같은 단어는 허용.
+CRINGE_WORDS = (
+    # 에겐 — 위로·공감·감성
+    "괜찮아", "괜찮다", "힘내", "할 수 있어", "넌 특별", "토닥", "수고했", "쉬어가", "쉬어 가", "천천히 가", "자존감",
+    "나를 사랑", "소확행", "힐링", "설렘", "추억", "그리움", "눈물", "별이", "별처럼", "빛나", "꽃", "따뜻", "다정",
+    "것 같다", "보내 본다", "해 본다",
+    # 유치한 구호
+    "짐승", "괴물", "한계를 부", "레벨이", "미친 듯", "증명하라", "증명해라",
+)
 
 
 def is_clean(text: str) -> bool:
@@ -103,7 +111,8 @@ class MindsetConcept(Concept):
                 qtext = prompts.QUOTE_BLOCK.format(
                     m=len(mine), rest=quota[t.key] - len(mine),
                     items="\n".join(f"- {ids[q.key]}: {q.ko!r} — {q.credit()}"
-                                    + (f" / 원문: {q.en}" if q.en else "") for q in mine)) if mine else ""
+                                    + (f" / 원문: {q.en}" if q.en else "")
+                                    + (f" / 맥락: {q.ctx}" if q.ctx else "") for q in mine)) if mine else ""
                 blocks.append(prompts.TYPE_BLOCK.format(
                     k=quota[t.key], key=t.key, name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords),
                     form="split (반전형)" if t.layout == "split" else "cinema (직격형)", quotes=qtext))
@@ -146,7 +155,7 @@ class MindsetConcept(Concept):
     def pick_quotes(self, chosen, quota: dict[str, int], recent: list[str], rnd: random.Random) -> dict[str, list[Quote]]:
         """후보 중 quote_share 비율만큼 라이브러리 명언·명대사를 Type별로 골라 둔다 (최근에 쓴 문장은 빼고)."""
         o = self.account.options
-        share = float(o.get("quote_share", 0.3) or 0)
+        share = float(o.get("quote_share", QUOTE_SHARE))
         kinds = o.get("quote_kinds") or None
         want = round(sum(quota.values()) * max(0.0, min(1.0, share)))
         if want <= 0:
@@ -194,7 +203,7 @@ class MindsetConcept(Concept):
                 return None
             return c
         c = dict(c, headline=q.ko, author=q.credit(), quote_en=q.en, form="quote", quote_ref=q.key,
-                 quote_kind=q.kind, panel_query="")
+                 quote_kind=q.kind, panel_query="", image_query=q.scene or c.get("image_query", ""))
         src = q.source_line()
         cap = str(c.get("caption", "")).rstrip()
         if src and src not in cap:
@@ -440,10 +449,56 @@ class MindsetConcept(Concept):
         info.update(path=str(p))
         return ImageAsset(**{k: v for k, v in info.items() if k in ImageAsset.__dataclass_fields__})
 
-    def _attach_cover(self, post: Post) -> None:
-        """① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진) ② 무료 사진 소스 전부 ③ 사진 보관함 ④ 질감 배경"""
+    def _source_image(self, post: Post, q: Quote) -> ImageAsset | None:
+        """명언·명대사 게시물: 말한 사람·작품에 맞는 사진.
+        ① assets/mindset/sources/<작품명 또는 인물명>/ 에 직접 넣은 이미지 (공식 스틸 등, 게시 책임은 작업자)
+        ② 실존 인물: 위키백과 대표 사진 → Commons 검색 (퍼블릭 도메인·CC 라이선스만, 출처 자동 표기)
+        ③ 영화·드라마·만화: 스틸컷은 저작권 때문에 받지 않고, 작품에 맞는 장면을 무료 스톡에서 (_hunt)"""
         seed = post.id + post.headline
-        local = pick_from_pool(POOL / post.category, seed) or pick_from_pool(POOL, seed)
+        local = pick_from_pool(SOURCES_DIR / q.folder, seed)
+        if local:
+            local.author = local.author or "작업자 제공"
+            return local
+        if self.sample or q.is_line:
+            return None
+        cands: list[ImageAsset] = []
+        if q.wiki:
+            try:
+                got = wikimedia.entity_image(q.wiki)
+                if got:
+                    cands.append(got)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"인물 사진 검색 건너뜀: {e}")
+        for query in (x.strip() for x in q.photo.split("|") if x.strip()):
+            try:
+                cands += wikimedia.search(query, limit=3)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"사진 검색 건너뜀: {e}")
+                break
+        for cand in cands:
+            try:
+                got = download(cand, self.dir / "images", post.id)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"다운로드 실패: {str(e)[:80]}")
+                continue
+            got.query = got.query or q.by
+            return got
+        return None
+
+    def _attach_cover(self, post: Post) -> None:
+        """명언형: 출처에 맞는 사진 먼저 (_source_image).
+        그 외: ① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진) ② 무료 사진 소스 전부 ③ 사진 보관함 ④ 질감 배경"""
+        seed = post.id + post.headline
+        q = BY_TEXT.get(str((post.extra or {}).get("quote_ref", "")))
+        if q:
+            got = self._source_image(post, q)
+            if got:
+                post.image = got
+                post.extra["source_photo"] = True     # 인물·작품 사진: 얼굴이 가리지 않게 문장을 아래쪽에
+                return
+            if q.scene:
+                post.image_query = q.scene      # 작품·인물에 맞는 장면 (예: 록키 → 복싱 링)
+        local = None if q else pick_from_pool(POOL / post.category, seed) or pick_from_pool(POOL, seed)
         if local:
             post.image = local
             return

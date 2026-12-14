@@ -415,7 +415,7 @@ with st.sidebar:
                                             format_func=lambda k: f"{BY_KEY[k].name} ({BY_KEY[k].label})")
                 o["vary_layout"] = st.checkbox("Type마다 레이아웃 다르게", bool(o.get("vary_layout", True)))
                 o["quote_share"] = st.slider(
-                    "명언·명대사 비율", 0, 100, int(round(float(o.get("quote_share", 0.3)) * 100)), 10,
+                    "명언·명대사 비율", 0, 100, int(round(float(o.get("quote_share", 1.0)) * 100)), 10,
                     help="자동생성 후보 중 이 비율만큼 명언·영화/드라마 명대사로 만듭니다. 문장과 출처는 "
                          "프로그램에 정리된 목록(quotes.py)에서만 골라 잘못된 인용을 막고, 이미지·캡션에 출처를 표기합니다.") / 100
                 o["quote_kinds"] = st.multiselect(

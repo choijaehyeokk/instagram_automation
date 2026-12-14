@@ -46,6 +46,16 @@ def _photo(image: ImageAsset | None, size: tuple[int, int], seed: int, mean: flo
     return img
 
 
+def _fade_bottom(img: Image.Image, start: float = 0.45) -> Image.Image:
+    """아래로 갈수록 검게 (인물 사진 아래에 문장을 얹을 자리)."""
+    w, h = img.size
+    grad = Image.new("L", (1, h), 0)
+    y0 = int(h * start)
+    for y in range(y0, h):
+        grad.putpixel((0, y), min(255, int(255 * ((y - y0) / (h - y0)) ** 0.8 * 0.92)))
+    return Image.composite(Image.new("RGB", img.size), img, grad.resize((w, h)))
+
+
 def _shadow_text(img: Image.Image, xy, text: str, fnt, fill, blur: int = 10) -> None:
     """글자 뒤에 부드러운 그림자 (사진이 밝아도 읽히게)."""
     layer = Image.new("L", img.size, 0)
@@ -164,8 +174,11 @@ def render_cover(post, s, out_path: Path, *, brand: str = "", seed: int = 1) -> 
         _centered(img, l1, f, half * 0.56, text_c)
         _centered(img, l2, f, half + (h - half) * 0.5, text_c)
     else:
-        img = _photo(post.image, CANVAS, seed, s.brightness or 58)
+        portrait = bool(extra.get("source_photo"))   # 명언을 한 인물·작품 사진: 위쪽은 사진, 문장은 아래쪽
+        img = _photo(post.image, CANVAS, seed, s.brightness or (66 if portrait else 58), focus_y=0.28 if portrait else 0.4)
         img = Image.blend(img, Image.new("RGB", CANVAS), 0.12)
+        if portrait:
+            img = _fade_bottom(img, start=0.42)
         quote_en = _clean(extra.get("quote_en", ""))
         author = extra.get("author", "")
         f_main, main_lines = _fit(head, "serif_title", max_w, 4, min(s.headline_size + 8, 84), 44)
@@ -173,7 +186,7 @@ def render_cover(post, s, out_path: Path, *, brand: str = "", seed: int = 1) -> 
             f_en, en_lines = _fit(f"“{quote_en}”", "serif_body", max_w, 3, 44, 30) if quote_en else (None, [])
             asc, desc = f_main.getmetrics()
             main_h = int((asc + desc) * 1.32) * len(main_lines)
-            cy = h * 0.5
+            cy = h * (0.72 if portrait else 0.5)
             if en_lines:
                 _, en_bot = _centered(img, en_lines, f_en, cy - main_h / 2 - 70, sub_c, 1.3)
                 _, bot = _centered(img, main_lines, f_main, max(cy, en_bot + 40 + main_h / 2), text_c, 1.32)
