@@ -77,7 +77,7 @@ def test_news_auto_card_news(A, fake):
     assert len(posts) == 3 and posts[0].slide_count == 4
     assert all(p.exists() for p in c.card_paths(posts[0]))
     assert Image.open(c.card_path(posts[0], 3)).size == (1080, 1350)
-    assert "이모지 활용" in FakeLLM.calls[-1] and "카드뉴스 4장" in FakeLLM.calls[-1]
+    assert "이모지 활용" in FakeLLM.calls[-1] and "총 4장" in FakeLLM.calls[-1]
     dest = c.export(["02", "01"], reels=True)
     assert sorted(x.name for x in (dest / "01").iterdir()) == ["1.png", "2.png", "3.png", "4.png", "caption.txt", "reel.mp4"]
 
@@ -196,7 +196,7 @@ def test_collector_keeps_only_run_date(monkeypatch):
     assert [i["title"] for i in items] == ["오늘 기사", "KST 자정 직후"] and not failed
 
 
-def test_old_news_style_upgrades_to_trend(tmp_path, monkeypatch):
+def test_old_news_style_upgrades_to_sense(tmp_path, monkeypatch):
     from instagen import accounts as A
 
     monkeypatch.setattr(A, "WORKSPACE", tmp_path)
@@ -204,7 +204,7 @@ def test_old_news_style_upgrades_to_trend(tmp_path, monkeypatch):
     acc.style = {"layout": "news_caption", "accent": "#FFD400", "logo_path": "/x/logo.png"}
     acc.save()
     up = A.load("old")
-    assert up.spec.layout == "trend" and up.style["logo_path"] == "/x/logo.png"
+    assert up.spec.layout == "sense" and up.style["logo_path"] == "/x/logo.png"
     assert "font_title" in A.load("old").style
 
 
@@ -795,3 +795,58 @@ def test_posted_history_lowers_similar(A, tmp_path):
     assert posted.similarity("매너가 사람을 만든다", "아무도 모르는 밤이, 모두가 아는 나를 만든다") < posted.SIMILAR
     assert posted.similarity("안세영 57연승 질주, 시즌 12승", "안세영, 왕중왕전 첫판 완승 시즌 12승 정조준") >= posted.SIMILAR
     assert "이미 올린" in posted.prompt_block(hist)
+
+
+SENSE = {"headline": "1월엔 반토막,\n12월엔 *8억*", "subline": "연봉 롤러코스터", "caption": "리드", "sticker": "연봉 신기록",
+         "cover_points": [{"label": "1억", "value": 1}, {"label": "5억", "value": 5}, {"label": "8억", "value": 8}],
+         "slides": [
+             {"kind": "summary", "title": "기록을\n*깼다*", "rows": [{"q": "무슨 일?", "a": "8억 계약"}] * 3, "image_query": "stadium"},
+             {"kind": "chart", "title": "*롤러코스터*", "type": "bar", "image_query": "baseball",
+              "items": [{"label": "2025", "value": 5, "display": "5억", "note": "+400%"},
+                        {"label": "2026", "value": 2.5, "display": "2.5억", "note": "-50%"},
+                        {"label": "2027", "value": 8, "display": "8억", "highlight": True}]},
+             {"kind": "chart", "title": "*350개*", "type": "count", "count": 350, "note": "(환산)"},
+             {"kind": "chart", "title": "전후", "type": "before_after",
+              "items": [{"label": "전", "value": 104.4, "display": "104.4톤"}, {"label": "후", "value": 104.75, "display": "104.75톤"}]},
+             {"kind": "story", "title": "다친 1년", "style": "timeline",
+              "steps": [{"tag": "2025", "head": "부상", "body": "30경기", "tone": "bad"}, {"tag": "2026", "head": "45홈런", "body": "홈런왕"}]},
+             {"kind": "story", "title": "흐름", "style": "flow", "steps": [{"head": "생산", "body": "수출 예정"}] * 3},
+             {"kind": "compare", "title": "*1위*", "left": {"name": "A", "sub": "2022", "value": "7.5억"},
+              "right": {"name": "B", "sub": "2027", "value": "8억", "highlight": True, "badge": "NEW"}, "note": "보충"},
+             {"kind": "closer", "title": "다쳐서 깎인 연봉,\n*홈런 45개*로 갚았다", "body": "1년 만에 5억5000만 원 인상"},
+         ]}
+
+
+@pytest.mark.parametrize("total", [1, 3, 4, 9])
+def test_news_sense_cards_follow_slide_setting(A, total, tmp_path):
+    """센스 카드뉴스: 설정한 장수(표지 포함)대로 카드가 만들어지고, 넘치면 중간을 줄이되 마지막 한 줄은 남긴다."""
+    from instagen.concepts import concept_for
+    from instagen.concepts.news_magazine import prompts
+
+    acc = A.first_of("news")
+    assert acc.spec.layout == "sense"
+    acc.options["slides"] = total
+    c = concept_for(acc)
+    assert (f"총 {total}장" in c.copy_tone_hint()) == (total > 1)
+    post = c._post_from("01", SENSE, "스포츠", [{"publisher": "스포츠경향"}], {})
+    assert post.slide_count == total
+    if total >= 3:
+        assert post.slides[0].kind == "summary" and post.slides[-1].kind == "closer"
+    assert post.extra["sticker"] == "연봉 신기록" and len(post.extra["cover_points"]) == 3
+    c.save([post])
+    c.render()
+    assert all(Image.open(p).size == (1080, 1350) for p in c.card_paths(post))
+    assert "총 9장" in prompts.sense_cards(9) and "summary → closer" in prompts.sense_cards(3)
+
+
+def test_sense_renders_every_card_kind(A, tmp_path):
+    from instagen.concepts import concept_for
+
+    acc = A.first_of("news")
+    acc.options["slides"] = 9
+    c = concept_for(acc)
+    post = c._post_from("01", SENSE, "스포츠", [], {})
+    assert [s.kind for s in post.slides] == ["summary", "chart", "chart", "chart", "story", "story", "compare", "closer"]
+    c.save([post])
+    c.render()
+    assert len([p for p in c.card_paths(post) if p.exists()]) == 9

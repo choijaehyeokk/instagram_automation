@@ -18,6 +18,7 @@ from instagen.core.render import (CANVAS, bottom_gradient, draw_lines, fit_text,
                                   text_block_height, top_gradient, wrap)
 
 LAYOUTS = {
+    "sense": "센스 카드뉴스 6장 (표지 훅·30초 요약·숫자 그래픽·스토리·비교·한 줄)",
     "trend": "메인 사진 + 하이라이트 헤드라인 (트렌드 뉴스형)",
     "news_caption": "메인 사진 + 배지 + 3줄 자막",
     "photo_bottom": "사진 꽉 채우기 + 하단 자막 (뉴스형)",
@@ -123,6 +124,10 @@ def _render_card(post: Post, style: StyleSpec, out_path: Path, *, brand: str = "
         from instagen.core import template_cinema
 
         return template_cinema.render_cover(post, s, out_path, brand=brand, seed=index or 1)
+    if s.layout == "sense":
+        from instagen.core import template_sense
+
+        return template_sense.render_cover(post, s, out_path, brand=brand, index=index, total=total)
     if s.layout == "trend":
         return _render_trend_cover(post, s, out_path, brand=brand, index=index, total=total, date=date)
     w, h = CANVAS
@@ -290,6 +295,10 @@ def _render_slide(post: Post, slide, n: int, style: StyleSpec, out_path: Path, *
         from instagen.core import template_cinema
 
         return template_cinema.render_line_slide(post, slide, n, s, out_path, brand=brand)
+    if s.layout == "sense":
+        from instagen.core import template_sense
+
+        return template_sense.render_slide(post, slide, n, s, out_path, brand=brand)
     if s.layout == "trend":
         return _render_trend_slide(post, slide, n, s, out_path, brand=brand)
     w, h = CANVAS
@@ -355,7 +364,7 @@ def _spaced(d: ImageDraw.ImageDraw, xy, text: str, fnt, fill, spacing: int = 4) 
 
 
 # 컨셉별 기본 스타일
-NEWS_DEFAULT = StyleSpec(layout="trend", margin=64, headline_size=88, accent="#C0FA0B", show_date=True,
+NEWS_DEFAULT = StyleSpec(layout="sense", margin=64, headline_size=88, accent="#D7FF3A", show_date=True,
                          show_index=True, logo_pos="left", show_category=True, font_title="pretendard",
                          font_body="pretendard", sub_color="#D4D4D4", bg_color="#0A0A0A")
 MINDSET_DEFAULT = StyleSpec(layout="cinema", treatment="noir", accent="#958372", sub_color="#A8A8A8",

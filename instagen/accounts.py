@@ -87,7 +87,8 @@ def default_style(concept: str) -> dict[str, Any]:
 
 def default_options(concept: str) -> dict[str, Any]:
     if concept == "news":
-        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False, "categories": []}
+        return {"count": 10, "hours": 30, "web_search": settings.news_use_web_search, "slides": 4, "language": "한국어", "press_images": False, "categories": [],
+                "pick": "hot"}   # pick: hot = 도파민(흥미) 우선 / issue = 이슈도(보도량) 우선
     if concept == "factual":
         return {"count": 3, "language": "한국어", "curiosity": True}
     if concept == "quiz":
@@ -124,9 +125,18 @@ def load(aid: str) -> Account:
     if old_handle:  # 처음 넣었던 임시 계정명 → 확정 계정명
         acc.handle = old_handle
         acc.save()
-    if _upgrade_style(acc):
+    if _upgrade_style(acc) | _to_sense(acc):
         acc.save()
     return acc
+
+
+def _to_sense(acc: Account) -> bool:
+    """뉴스 계정의 트렌드형 카드를 센스 카드뉴스로 한 번 옮긴다 (나중에 화면에서 트렌드로 되돌리면 그대로 둔다)."""
+    if acc.concept != "news" or acc.options.get("sense_migrated") or acc.style.get("layout") != "trend":
+        return False
+    acc.style = {**acc.style, "layout": "sense"}
+    acc.options["sense_migrated"] = True
+    return True
 
 
 _KEEP_ON_UPGRADE = ("logo_path", "copy_tone", "notes", "image_subjects")

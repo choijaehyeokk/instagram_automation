@@ -651,6 +651,17 @@ with st.sidebar:
                         ss[ck] = saved_cats or ["전체"]
                     st.pills("뉴스 분야 (여러 개 선택 가능)", ["전체"] + NEWS_CATS, selection_mode="multi",
                              key=ck, on_change=_on_cats)
+                    pk = f"pick_{acc.id}"
+
+                    def _on_pick(pk=pk):
+                        a = A.load(acc.id)
+                        a.options["pick"] = "hot" if ss[pk] else "issue"
+                        a.save()
+
+                    st.toggle("🔥 도파민 픽 (20~40대가 멈춰서 볼 이슈 우선)", value=acc.options.get("pick", "hot") == "hot",
+                              key=pk, on_change=_on_pick,
+                              help="켜면 내 돈·기록·반전·셀럽·신제품 이슈를 먼저 고르고 행사·정치 공방은 줄여요. "
+                                   "끄면 보도량(이슈도) 순. 어느 쪽이든 기사에 있는 사실만 씁니다.")
                     chosen = [c for c in ss[ck] if c != "전체"]
                     scope = "·".join(chosen) if chosen else "전체 분야"
                     nck = f"news_n_{acc.id}"
@@ -662,7 +673,8 @@ with st.sidebar:
 
                     news_n = st.number_input("만들 게시물(이슈) 수", 1, 20, int(acc.options.get("count", 10)), key=nck,
                                              on_change=_on_news_n, help="바꾸면 바로 저장돼요. 이슈 1개 = API 1회.")
-                    st.caption(f"오늘 발행된 기사 중 {scope}에서 이슈도가 높은 {int(news_n)}개를 골라 "
+                    st.caption(f"오늘 발행된 기사 중 {scope}에서 "
+                               f"{'흥미·이슈도' if ss.get(pk, True) else '이슈도'}가 높은 {int(news_n)}개를 골라 "
                                f"이슈마다 카드뉴스 {acc.options.get('slides', 5)}장 세트를 만듭니다 "
                                f"(API {int(news_n) + 1}회).")
                     auto_label = "📰 오늘의 이슈 카드뉴스 자동생성"
