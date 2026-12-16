@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -50,6 +51,43 @@ MONEY_WORDS = ("돈", "월급", "연봉", "통장", "잔고", "카드값", "재�
 def reel_ok(line: str) -> bool:
     t = line.replace("\n", " ")
     return is_clean(t) and "포기하지 마" not in t and not any(w in t for w in MONEY_WORDS)
+
+
+def story_plan(n: int) -> list[str]:
+    """카드 n장에 맞는 이야기 흐름 (장마다 역할). 1장은 표지 문장."""
+    if n <= 1:
+        return ["표지 문장"]
+    if n == 2:
+        return ["표지 문장 (명언·핵심 한 줄)", "마무리: 표지 문장을 받아 오늘의 결의로 닫는다"]
+    if n == 3:
+        return ["표지 문장 (명언·핵심 한 줄)", "이야기: 이 말이 나온 장면, 또는 지금 너의 현실",
+                "마무리: 그래서 오늘 무엇을 할지, 단정·명령으로 닫는다"]
+    middle = n - 3   # 표지·마무리 직전(전환)·마무리를 뺀 나머지
+    story = max(1, (middle + 1) // 2)
+    now = max(0, middle - story)
+    roles = ["표지 문장 (명언·핵심 한 줄)"]
+    roles += [f"이야기 {i}/{story}: 이 말이 나온 장면·상황을 차례로 (명언은 맥락의 사실만, 자체 문장은 그 문장이 가리키는 구체적 상황. 앞 장을 이어받아)" for i in range(1, story + 1)]
+    roles += [f"지금 너 {i}/{now}: 그 이야기를 지금 읽는 사람의 핑계·현실에 붙인다" for i in range(1, now + 1)]
+    roles += ["전환: 그래서 무엇이 달라져야 하는지 한 줄로 못 박는다",
+              "마무리: 결의·선언·명령으로 이야기를 닫는다 (질문 금지)"]
+    return roles
+
+
+ASKING = re.compile(r"(\?\s*$)|넌 어떤|너는 어떤|당신은 어떤|너라면|너는\s*$|넌\s*$")
+
+
+def finish_slides(slides: list, closing: str = "") -> list:
+    """마지막 장이 질문·'넌 어떤가'로 끝나면 closing(단정형 한 줄)으로 바꾼다. closing도 없으면 그 장을 뺀다."""
+    if not slides:
+        return slides
+    last = slides[-1]
+    if not ASKING.search((last.title or last.body or "").strip()):
+        return slides
+    closing = (closing or "").strip()
+    if closing and not ASKING.search(closing) and is_clean(closing):
+        last.title, last.body = closing, ""
+        return slides
+    return slides[:-1]
 
 
 def pick_lines(data: dict, n: int) -> list[str]:
@@ -328,7 +366,7 @@ class MindsetConcept(Concept):
                            "form": c.get("form", ""), "quote_en": c.get("quote_en", ""),
                            "panel_query": c.get("panel_query", ""),
                            **({"quote_ref": c["quote_ref"], "quote_kind": c.get("quote_kind", "")} if c.get("quote_ref") else {})},
-                    slides=self.slides_from(c))
+                    slides=finish_slides(self.slides_from(c), str(c.get("closing", ""))))
 
     def copy_tone_hint(self) -> str:
         """동기부여 캐러셀은 '내용 카드'가 아니라 문장이 장마다 한 줄씩 이어진다."""
@@ -340,11 +378,20 @@ class MindsetConcept(Concept):
         if n > 1 and self.account.spec.layout in ("cinema", "split"):
             cut = hint.find("[카드뉴스 구성]")
             hint = hint[:cut].rstrip() if cut >= 0 else hint
+            roles = "\n".join(f"  {i}장: {r}" for i, r in enumerate(story_plan(n), 1))
             hint += (
-                f"\n\n[캐러셀 구성] 이 게시물은 {n}장이다. 1장은 headline, 그 뒤 {n - 1}장은 문장이 한 줄씩 이어지는 "
-                "카드로 JSON의 \"slides\" 배열에 넣는다. 각 카드: {\"title\": \"이어지는 한 줄 (16자 이내)\", \"body\": \"\", "
-                "\"image_query\": \"이 장면 사진 영어 검색어\"}. 장을 넘길수록 무게가 쌓이고 마지막 장이 가장 세게 끝난다. "
-                "명언형이면 이어지는 장은 그 말이 나온 이야기(맥락) → 지금 너의 현실 → 오늘의 명령 순서로, 전부 상남자 말투."
+                f"\n\n[캐러셀 구성 — {n}장짜리 한 편의 이야기] 1장은 headline, 그 뒤 {n - 1}장은 JSON의 \"slides\" 배열에 넣는다 "
+                f"(slides 배열 길이 = 정확히 {n - 1}).\n"
+                "먼저 이 장수에 맞는 이야기 흐름을 잡고 쓴다. 장마다 역할:\n"
+                f"{roles}\n"
+                "규칙:\n"
+                "- 1장부터 마지막 장까지 이어서 읽으면 한 편의 글이 된다. 앞 장의 말을 받아서 다음 장이 시작된다 (뜬금없는 새 이야기 금지).\n"
+                "- 명언형이면 그 말이 나온 이야기(맥락)로 시작해서, 지금 읽는 사람의 현실로 넘어오고, 결의로 끝난다.\n"
+                "- 마지막 장은 이야기를 닫는 한 방이다: 단정·선언·명령으로 끝낸다. 여운만 남기고 흐지부지 끝내지 않는다.\n"
+                "- 마지막 장은 절대 질문으로 끝내지 않는다. \"넌 어떤가\", \"너는?\", \"너라면?\", \"~할 거냐?\" 같은 문장 금지.\n"
+                "- 각 카드: {\"title\": \"한두 줄, 줄바꿈 \\n, 한 줄 16자 이내\", \"body\": \"\", \"image_query\": \"이 장면 사진 영어 검색어\"}\n"
+                "- 전부 상남자 말투. 캡션 본문도 같은 흐름으로 쓰고 단정형으로 끝낸다.\n"
+                "- JSON에 \"closing\": \"마지막 장을 대신할 수 있는 단정형 한 줄 (질문 금지)\" 도 함께 넣는다."
             )
         return hint
 

@@ -688,6 +688,22 @@ def test_mindset_old_account_gets_quotes_only(A, fake):
     assert all(p.headline == BY_TEXT[p.extra["quote_ref"]].ko for p in posts)
 
 
+def test_mindset_carousel_story_closes():
+    """장수에 맞춘 이야기 흐름, 마지막 장은 질문·'넌 어떤가'로 끝나지 않는다."""
+    from instagen.concepts.mindset import finish_slides, story_plan
+    from instagen.core.models import Slide
+
+    for n in range(2, 11):
+        plan = story_plan(n)
+        assert len(plan) == n and plan[-1].startswith("마무리")
+    def s():
+        return [Slide(title="84일 동안 한 마리도 못 잡았다"), Slide(title="넌 어떤가?")]
+    assert finish_slides(s(), "오늘 다시 바다로 나간다.")[-1].title == "오늘 다시 바다로 나간다."
+    assert len(finish_slides(s(), "너라면?")) == 1           # 대체 문장도 질문이면 그 장을 뺀다
+    ok = [Slide(title="그래도 그는 다시 나갔다"), Slide(title="끝까지 간다.")]
+    assert finish_slides(list(ok), "")[-1].title == "끝까지 간다."
+
+
 def test_mindset_quote_image_matches_source(A, fake, tmp_path, monkeypatch):
     """명언형: ① sources/<작품명> 폴더 이미지 ② 인물은 위키 자유 라이선스 사진 ③ 작품은 장면 검색어."""
     import instagen.concepts.mindset as M
