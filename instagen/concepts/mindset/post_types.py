@@ -25,7 +25,7 @@ TYPES: list[PostType] = [
              "고요하고 묵직하다. 통제할 수 있는 것과 없는 것, 남의 시선, 분노와 불안을 다루는 법. 철학적이지만 쉬운 말.",
              "cinema", ("marble statue", "man sitting alone dark room", "lone man mountain fog", "calm sea dark", "rain window night")),
     PostType("ambition", "AMBITION", "야망",
-             "뜨겁고 공격적이다. 일·커리어·돈에 대한 욕심, 남 대신 내 기준, 대가를 치르는 각오. 허세 없이 단호하게.",
+             "뜨겁고 공격적이다. 일·커리어에 대한 욕심, 승부욕, 남 대신 내 기준, 대가를 치르는 각오. 허세 없이 단호하게.",
              "split", ("office window city night", "subway window reflection", "chess king piece", "city skyline dark", "man walking crosswalk")),
     PostType("solitude", "SOLITUDE", "고독",
              "묵직하다. 혼자 버티는 시간, 무리에서 빠져나와 내 길을 가는 남자. 외로움을 핑계로 삼지 않는다.",
@@ -35,7 +35,7 @@ TYPES: list[PostType] = [
              "split", ("man running rain night", "boxer tired corner", "stairs climbing dark", "man walking storm", "sunrise road")),
     PostType("hard_truth", "HARD TRUTH", "팩트",
              "직설적이고 뼈 때린다. 남 탓, 핑계, 소비, 말과 행동의 차이, 스스로에게 하는 거짓말. 듣기 불편하지만 맞는 말.",
-             "cinema", ("mirror reflection man dark", "phone screen dark face", "clock dark", "wallet empty table", "man head in hands")),
+             "cinema", ("mirror reflection man dark", "phone screen dark face", "clock dark", "man head in hands")),
 ]
 
 BY_KEY = {t.key: t for t in TYPES}

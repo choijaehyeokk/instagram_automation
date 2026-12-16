@@ -380,7 +380,7 @@ def test_mindset_auto_is_one_api_call_and_skips_repeats(A, fake):
     from instagen.concepts import concept_for
 
     acc = A.first_of("mindset")
-    acc.options.update(per_type=2, types=["discipline", "stoic"])
+    acc.options.update(per_type=2, types=["discipline", "stoic"], quote_share=0)   # 자체 문장만 (반복 거르기 확인)
     FakeLLM.calls.clear()
     c = concept_for(acc)
     c.auto()
@@ -624,6 +624,8 @@ def test_mindset_reel_pick_lines():
     out = pick_lines(data, 2)
     assert out == ["핑계는 많았다.\n결과는 없었다.", "기분은 사정이고,\n할 일은 의무다."]   # 점수순으로 고르되 원래 순서 유지
     assert pick_lines({"lines": ["힘내자", "할 일은 의무다"]}, 5) == ["할 일은 의무다"]
+    # 릴스는 '포기하지 않는 남자' 주제만: 돈 이야기·응원 문구는 뺀다
+    assert pick_lines({"lines": ["월급만큼만\n일했다", "포기하지 마라", "고작 이 정도에,\n퍼질 거냐?"]}, 5) == ["고작 이 정도에,\n퍼질 거냐?"]
 
 
 def test_mindset_quotes_from_library_only(A, fake):
@@ -647,6 +649,103 @@ def test_mindset_quotes_from_library_only(A, fake):
     assert c.apply_quote({"form": "quote", "headline": "지어낸 명언", "author": "누군가", "caption": ""}, {}) is None
     assert c.apply_quote({"form": "split", "headline": "지쳤다\n그래도 한다", "caption": ""}, {})["headline"] == "지쳤다\n그래도 한다"
     assert all(isinstance(q, Quote) and q.types and len(q.ko.split("\n")) <= 2 for q in LIBRARY)
+def test_mindset_masculine_filter_and_library():
+    """에겐 말투(위로·감성·에세이)는 거르고, 상남자 단어(칼·링·전장)는 통과. 라이브러리는 출처·맥락·사진 단서를 가진다."""
+    from instagen.concepts.mindset import QUOTE_SHARE, is_clean
+    from instagen.concepts.mindset.quotes import LIBRARY
+
+    for soft in ("괜찮아, 천천히 가도 돼", "오늘은 점심 메뉴 하나 보내 본다", "수고했어 오늘도", "할 말이 없어진 것 같다"):
+        assert not is_clean(soft), soft
+    for hard in ("칼을 뽑았으면\n무라도 썰어라", "맞을 각오 없으면\n링에 오르지 마라", "지옥 같은 하루도\n끝은 난다"):
+        assert is_clean(hard), hard
+    assert QUOTE_SHARE == 1.0
+    assert len(LIBRARY) >= 80 and len({q.key for q in LIBRARY}) == len(LIBRARY)
+    for q in LIBRARY:
+        assert q.scene or q.wiki or q.photo, q.key                    # 출처에 맞는 사진 단서
+        if q.kind in ("film", "drama", "comic", "book"):
+            assert q.work and q.scene and not q.wiki, q.key           # 작품 스틸컷은 받지 않고 장면 사진으로
+    assert {"film", "comic", "drama", "modern", "classic"} <= {q.kind for q in LIBRARY}
+
+
+def test_mindset_old_account_gets_quotes_only(A, fake):
+    """예전 화면에서 명언 비율 30%가 저장된 계정도 불러오면 100%로 올라가고,
+    AI가 명언 자리에 자기 문장을 써도 빼고 지정 명언으로 채운다 (실제 앱과 같은 경로: accounts.load → concept.auto)."""
+    import json
+
+    from instagen.concepts import concept_for
+    from instagen.concepts.mindset.quotes import BY_TEXT
+
+    acc = A.first_of("mindset")
+    path = acc.dir / "account.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["options"].update(quote_share=0.3, slides=6)
+    data["options"].pop("tone", None)
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    acc = A.load(acc.id)
+    assert acc.options["quote_share"] == 1.0
+    posts = concept_for(acc).auto(total=5)
+    assert len(posts) == 5 and all(p.extra.get("quote_ref") in BY_TEXT for p in posts)
+    assert all(p.headline == BY_TEXT[p.extra["quote_ref"]].ko for p in posts)
+
+
+def test_mindset_carousel_story_closes():
+    """장수에 맞춘 이야기 흐름, 마지막 장은 질문·'넌 어떤가'로 끝나지 않는다."""
+    from instagen.concepts.mindset import finish_slides, story_plan
+    from instagen.core.models import Slide
+
+    for n in range(2, 11):
+        plan = story_plan(n)
+        assert len(plan) == n and plan[-1].startswith("마무리")
+    def s():
+        return [Slide(title="84일 동안 한 마리도 못 잡았다"), Slide(title="넌 어떤가?")]
+    assert finish_slides(s(), "오늘 다시 바다로 나간다.")[-1].title == "오늘 다시 바다로 나간다."
+    assert len(finish_slides(s(), "너라면?")) == 1           # 대체 문장도 질문이면 그 장을 뺀다
+    ok = [Slide(title="그래도 그는 다시 나갔다"), Slide(title="끝까지 간다.")]
+    assert finish_slides(list(ok), "")[-1].title == "끝까지 간다."
+
+
+def test_mindset_quote_image_matches_source(A, fake, tmp_path, monkeypatch):
+    """명언형: ① sources/<작품명> 폴더 이미지 ② 인물은 위키 자유 라이선스 사진 ③ 작품은 장면 검색어."""
+    import instagen.concepts.mindset as M
+    from instagen.concepts import concept_for
+    from instagen.core.models import ImageAsset, Post
+    from PIL import Image
+
+    c = concept_for(A.first_of("mindset"))
+    monkeypatch.setattr(M, "SOURCES_DIR", tmp_path / "sources")
+    from instagen.concepts.mindset.quotes import LIBRARY
+    rocky = next(q for q in LIBRARY if q.work == "록키 발보아")
+    ali = next(q for q in LIBRARY if q.by == "무하마드 알리")
+
+    def post_for(q):
+        return Post(id="01", concept="mindset", headline=q.ko, caption="", category=q.types[0],
+                    extra={"quote_ref": q.key, "form": "quote", "author": q.credit()})
+
+    # ③ 작품 대사: 스틸컷 대신 작품에 맞는 장면 검색어로
+    seen = []
+    monkeypatch.setattr(c, "_hunt", lambda post, query, name, salt=0: seen.append(query) or None)
+    p = post_for(rocky)
+    c._attach_cover(p)
+    assert seen and seen[0] == rocky.scene and "boxing" in seen[0]
+
+    # ① 직접 넣은 공식 이미지가 있으면 그게 먼저
+    d = tmp_path / "sources" / rocky.folder
+    d.mkdir(parents=True)
+    Image.new("RGB", (40, 40)).save(d / "still.jpg")
+    p = post_for(rocky)
+    c._attach_cover(p)
+    assert p.image.path.endswith("still.jpg") and p.extra["source_photo"]
+
+    # ② 실존 인물: 위키백과 대표 사진(자유 라이선스) → 다운로드
+    got = ImageAsset(url="https://upload.wikimedia.org/x.jpg", source="wikimedia", license="Public domain", author="LOC")
+    monkeypatch.setattr(M.wikimedia, "entity_image", lambda name: got if name == "무하마드 알리" else None)
+    monkeypatch.setattr(M, "download", lambda a, d, n: ImageAsset(**{**a.__dict__, "path": str(tmp_path / "ali.jpg")}))
+    p = post_for(ali)
+    c._attach_cover(p)
+    assert p.image.license == "Public domain" and p.extra["source_photo"]
+    assert "Public domain" in p.full_caption()
+
+
 def test_timeattack_visual_kinds_checked_and_drawn():
     import json
 

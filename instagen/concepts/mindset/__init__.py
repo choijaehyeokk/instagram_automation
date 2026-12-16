@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import random
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -23,11 +24,19 @@ FALLBACK_QUERIES = (
     "city night lights", "stormy sea", "sunrise horizon", "rain window",
 )
 POOL = ROOT / "assets" / "mindset"
+SOURCES_DIR = POOL / "sources"     # 명언 출처(작품·인물)별로 직접 넣은 이미지: sources/<작품명 또는 인물명>/
+QUOTE_SHARE = 1.0                  # 자동생성 후보 중 명언·명대사 비율 기본값 (유명인·영화·만화 대사 위주)
 
 
-# 오그라들거나(허세·감성) 뜻이 흐린 문장을 거르는 금지어
-CRINGE_WORDS = ("전사", "짐승", "괴물", "1등", "왕좌", "승리자", "지옥", "피땀", "압도", "증명하라", "증명해라", "한계를 부",
-                "별이", "별처럼", "빛나", "꽃", "눈물", "그리움", "힘내", "할 수 있어", "넌 특별", "레벨이", "미친 듯")
+# 말랑한(위로·감성·에세이) 문장과 유치한 구호를 거르는 금지어. 상남자 톤이라 칼·링·전장·승부 같은 단어는 허용.
+CRINGE_WORDS = (
+    # 에겐 — 위로·공감·감성
+    "괜찮아", "괜찮다", "힘내", "할 수 있어", "넌 특별", "토닥", "수고했", "쉬어가", "쉬어 가", "천천히 가", "자존감",
+    "나를 사랑", "소확행", "힐링", "설렘", "추억", "그리움", "눈물", "별이", "별처럼", "빛나", "꽃", "따뜻", "다정",
+    "것 같다", "보내 본다", "해 본다",
+    # 유치한 구호
+    "짐승", "괴물", "한계를 부", "레벨이", "미친 듯", "증명하라", "증명해라",
+)
 
 
 def is_clean(text: str) -> bool:
@@ -35,17 +44,63 @@ def is_clean(text: str) -> bool:
     return not any(w in t for w in CRINGE_WORDS)
 
 
+# 릴스 문장은 '포기하지 않는 남자' 주제만 — 돈 이야기는 뺀다
+MONEY_WORDS = ("돈", "월급", "연봉", "통장", "잔고", "카드값", "재테크", "적금", "주식", "부자")
+
+
+def reel_ok(line: str) -> bool:
+    t = line.replace("\n", " ")
+    return is_clean(t) and "포기하지 마" not in t and not any(w in t for w in MONEY_WORDS)
+
+
+def story_plan(n: int) -> list[str]:
+    """카드 n장에 맞는 이야기 흐름 (장마다 역할). 1장은 표지 문장."""
+    if n <= 1:
+        return ["표지 문장"]
+    if n == 2:
+        return ["표지 문장 (명언·핵심 한 줄)", "마무리: 표지 문장을 받아 오늘의 결의로 닫는다"]
+    if n == 3:
+        return ["표지 문장 (명언·핵심 한 줄)", "이야기: 이 말이 나온 장면, 또는 지금 너의 현실",
+                "마무리: 그래서 오늘 무엇을 할지, 단정·명령으로 닫는다"]
+    middle = n - 3   # 표지·마무리 직전(전환)·마무리를 뺀 나머지
+    story = max(1, (middle + 1) // 2)
+    now = max(0, middle - story)
+    roles = ["표지 문장 (명언·핵심 한 줄)"]
+    roles += [f"이야기 {i}/{story}: 이 말이 나온 장면·상황을 차례로 (명언은 맥락의 사실만, 자체 문장은 그 문장이 가리키는 구체적 상황. 앞 장을 이어받아)" for i in range(1, story + 1)]
+    roles += [f"지금 너 {i}/{now}: 그 이야기를 지금 읽는 사람의 핑계·현실에 붙인다" for i in range(1, now + 1)]
+    roles += ["전환: 그래서 무엇이 달라져야 하는지 한 줄로 못 박는다",
+              "마무리: 결의·선언·명령으로 이야기를 닫는다 (질문 금지)"]
+    return roles
+
+
+ASKING = re.compile(r"(\?\s*$)|넌 어떤|너는 어떤|당신은 어떤|너라면|너는\s*$|넌\s*$")
+
+
+def finish_slides(slides: list, closing: str = "") -> list:
+    """마지막 장이 질문·'넌 어떤가'로 끝나면 closing(단정형 한 줄)으로 바꾼다. closing도 없으면 그 장을 뺀다."""
+    if not slides:
+        return slides
+    last = slides[-1]
+    if not ASKING.search((last.title or last.body or "").strip()):
+        return slides
+    closing = (closing or "").strip()
+    if closing and not ASKING.search(closing) and is_clean(closing):
+        last.title, last.body = closing, ""
+        return slides
+    return slides[:-1]
+
+
 def pick_lines(data: dict, n: int) -> list[str]:
     """릴스 문장 후보 → 금지어·자체 채점(임팩트·이해·오글)으로 걸러 좋은 순으로 n개. 원래 순서(흐름)는 유지."""
     cands = data.get("candidates")
     if not cands:  # 예전 형식 {"lines": [...]}
-        return [str(x).strip() for x in data.get("lines", []) if str(x).strip() and is_clean(str(x))]
+        return [str(x).strip() for x in data.get("lines", []) if str(x).strip() and reel_ok(str(x))]
     scored = []
     for i, c in enumerate(cands):
         if isinstance(c, str):
             c = {"line": c}
         line = str(c.get("line", "")).strip()
-        if not line or not is_clean(line) or max(len(x) for x in line.split("\n")) > 20:
+        if not line or not reel_ok(line) or max(len(x) for x in line.split("\n")) > 20:
             continue
         imp, clr, cri = (float(c.get(k, d) or d) for k, d in (("impact", 3), ("clear", 3), ("cringe", 3)))
         if cri >= 4 or clr <= 2:
@@ -103,7 +158,8 @@ class MindsetConcept(Concept):
                 qtext = prompts.QUOTE_BLOCK.format(
                     m=len(mine), rest=quota[t.key] - len(mine),
                     items="\n".join(f"- {ids[q.key]}: {q.ko!r} — {q.credit()}"
-                                    + (f" / 원문: {q.en}" if q.en else "") for q in mine)) if mine else ""
+                                    + (f" / 원문: {q.en}" if q.en else "")
+                                    + (f" / 맥락: {q.ctx}" if q.ctx else "") for q in mine)) if mine else ""
                 blocks.append(prompts.TYPE_BLOCK.format(
                     k=quota[t.key], key=t.key, name=t.name, label=t.label, mood=t.mood, keywords=", ".join(t.image_keywords),
                     form="split (반전형)" if t.layout == "split" else "cinema (직격형)", quotes=qtext))
@@ -116,20 +172,40 @@ class MindsetConcept(Concept):
                     recent="\n".join(f"- {r}" for r in recent[-80:]) or "- (없음)"),
                 max_tokens=32000)
             keys = [t.key for t in chosen]
+            own_left = {k: quota[k] - len(picked.get(k, [])) for k in keys}   # Type별로 허용된 자체 문장 수
             counts: dict[str, int] = {}
             posts = []
             for i, c in enumerate(data.get("candidates") or []):
                 key = c.get("type") if c.get("type") in keys else keys[i % len(keys)]
-                if counts.get(key, 0) >= quota[key] or len(posts) >= total:
-                    continue
                 c = self.apply_quote(c, assigned)
                 if c is None or (c.get("quote_ref") and any(p.extra.get("quote_ref") == c["quote_ref"] for p in posts)):
                     continue
-                if not c.get("quote_ref") and not is_clean(str(c.get("headline", ""))):
-                    self.log(f"오그라드는 표현이 있어 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
+                if c.get("quote_ref"):
+                    key = next((k for k, qs in picked.items() if any(q.key == c["quote_ref"] for q in qs)), key)
+                elif own_left.get(key, 0) <= 0:
+                    # 명언 자리에 AI가 자기 문장을 써 넣은 경우: 명언 비율을 지키기 위해 뺀다
+                    self.log(f"명언 자리라 뺀 자체 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
                     continue
+                elif not reel_ok(str(c.get("headline", ""))):
+                    self.log(f"말랑한 표현이 있어 뺀 문장: {str(c.get('headline', '')).replace(chr(10), ' ')}")
+                    continue
+                if counts.get(key, 0) >= quota[key] or len(posts) >= total:
+                    continue
+                if not c.get("quote_ref"):
+                    own_left[key] -= 1
                 counts[key] = counts.get(key, 0) + 1
                 posts.append(self._post_from(f"{len(posts) + 1:02d}", c, key))
+            # AI가 빼먹은 지정 명언도 후보에 넣는다 (캡션은 라이브러리 맥락으로)
+            used = {p.extra.get("quote_ref") for p in posts}
+            for k, qs in picked.items():
+                for q in qs:
+                    if q.key in used or len(posts) >= total:
+                        continue
+                    self.log(f"AI가 빼먹은 명언을 직접 넣음: {q.credit()}")
+                    c = self.apply_quote({"quote_id": "Q", "caption": self.fallback_caption(q),
+                                          "hashtags": ["#자기계발", "#마인드셋", "#명대사", "#동기부여", "#BECOMING"]}, {"Q": q})
+                    counts[k] = counts.get(k, 0) + 1
+                    posts.append(self._post_from(f"{len(posts) + 1:02d}", c, k))
             posts = self.drop_similar(posts, recent)
             from instagen.core import posted
 
@@ -146,7 +222,7 @@ class MindsetConcept(Concept):
     def pick_quotes(self, chosen, quota: dict[str, int], recent: list[str], rnd: random.Random) -> dict[str, list[Quote]]:
         """후보 중 quote_share 비율만큼 라이브러리 명언·명대사를 Type별로 골라 둔다 (최근에 쓴 문장은 빼고)."""
         o = self.account.options
-        share = float(o.get("quote_share", 0.3) or 0)
+        share = float(o.get("quote_share", QUOTE_SHARE))
         kinds = o.get("quote_kinds") or None
         want = round(sum(quota.values()) * max(0.0, min(1.0, share)))
         if want <= 0:
@@ -185,6 +261,12 @@ class MindsetConcept(Concept):
                 break
         return out
 
+    @staticmethod
+    def fallback_caption(q: Quote) -> str:
+        """AI 캡션이 없을 때: 라이브러리 맥락 + 짧은 명령."""
+        ctx = q.ctx.rstrip(".") + "." if q.ctx else ""
+        return "\n\n".join(x for x in (ctx, "말로 하는 각오는 공짜다.\n움직인 놈만 증명한다.", "오늘 미룬 일 하나, 자기 전에 끝내라.") if x)
+
     def apply_quote(self, c: dict, assigned: dict[str, Quote]) -> dict | None:
         """명언형 후보는 라이브러리 문장·출처로 덮어쓴다. 라이브러리에 없는 '명언'(AI가 지어낸 인용)은 뺀다."""
         q = assigned.get(str(c.get("quote_id") or "").strip()) or BY_TEXT.get(str(c.get("headline", "")).replace("\n", " ").strip())
@@ -194,7 +276,7 @@ class MindsetConcept(Concept):
                 return None
             return c
         c = dict(c, headline=q.ko, author=q.credit(), quote_en=q.en, form="quote", quote_ref=q.key,
-                 quote_kind=q.kind, panel_query="")
+                 quote_kind=q.kind, panel_query="", image_query=q.scene or c.get("image_query", ""))
         src = q.source_line()
         cap = str(c.get("caption", "")).rstrip()
         if src and src not in cap:
@@ -284,19 +366,32 @@ class MindsetConcept(Concept):
                            "form": c.get("form", ""), "quote_en": c.get("quote_en", ""),
                            "panel_query": c.get("panel_query", ""),
                            **({"quote_ref": c["quote_ref"], "quote_kind": c.get("quote_kind", "")} if c.get("quote_ref") else {})},
-                    slides=self.slides_from(c))
+                    slides=finish_slides(self.slides_from(c), str(c.get("closing", ""))))
 
     def copy_tone_hint(self) -> str:
         """동기부여 캐러셀은 '내용 카드'가 아니라 문장이 장마다 한 줄씩 이어진다."""
         hint = super().copy_tone_hint()
+        if self.account.spec.copy_tone.strip():
+            hint += ("\n\n[우선순위] 위 스타일 샘플은 줄 길이·구성만 참고한다. 말투는 맨 위의 상남자 규칙이 우선이다. "
+                     "샘플에 위로·감성·에세이 말투가 있으면 그 말투는 따르지 않는다.")
         n = int(self.account.options.get("slides", 1))
         if n > 1 and self.account.spec.layout in ("cinema", "split"):
             cut = hint.find("[카드뉴스 구성]")
             hint = hint[:cut].rstrip() if cut >= 0 else hint
+            roles = "\n".join(f"  {i}장: {r}" for i, r in enumerate(story_plan(n), 1))
             hint += (
-                f"\n\n[캐러셀 구성] 이 게시물은 {n}장이다. 1장은 headline, 그 뒤 {n - 1}장은 문장이 한 줄씩 이어지는 "
-                "카드로 JSON의 \"slides\" 배열에 넣는다. 각 카드: {\"title\": \"이어지는 한 줄 (16자 이내)\", \"body\": \"\", "
-                "\"image_query\": \"이 장면 사진 영어 검색어\"}. 장을 넘길수록 감정이 쌓이고 마지막 장이 가장 세게 끝난다."
+                f"\n\n[캐러셀 구성 — {n}장짜리 한 편의 이야기] 1장은 headline, 그 뒤 {n - 1}장은 JSON의 \"slides\" 배열에 넣는다 "
+                f"(slides 배열 길이 = 정확히 {n - 1}).\n"
+                "먼저 이 장수에 맞는 이야기 흐름을 잡고 쓴다. 장마다 역할:\n"
+                f"{roles}\n"
+                "규칙:\n"
+                "- 1장부터 마지막 장까지 이어서 읽으면 한 편의 글이 된다. 앞 장의 말을 받아서 다음 장이 시작된다 (뜬금없는 새 이야기 금지).\n"
+                "- 명언형이면 그 말이 나온 이야기(맥락)로 시작해서, 지금 읽는 사람의 현실로 넘어오고, 결의로 끝난다.\n"
+                "- 마지막 장은 이야기를 닫는 한 방이다: 단정·선언·명령으로 끝낸다. 여운만 남기고 흐지부지 끝내지 않는다.\n"
+                "- 마지막 장은 절대 질문으로 끝내지 않는다. \"넌 어떤가\", \"너는?\", \"너라면?\", \"~할 거냐?\" 같은 문장 금지.\n"
+                "- 각 카드: {\"title\": \"한두 줄, 줄바꿈 \\n, 한 줄 16자 이내\", \"body\": \"\", \"image_query\": \"이 장면 사진 영어 검색어\"}\n"
+                "- 전부 상남자 말투. 캡션 본문도 같은 흐름으로 쓰고 단정형으로 끝낸다.\n"
+                "- JSON에 \"closing\": \"마지막 장을 대신할 수 있는 단정형 한 줄 (질문 금지)\" 도 함께 넣는다."
             )
         return hint
 
@@ -440,10 +535,56 @@ class MindsetConcept(Concept):
         info.update(path=str(p))
         return ImageAsset(**{k: v for k, v in info.items() if k in ImageAsset.__dataclass_fields__})
 
-    def _attach_cover(self, post: Post) -> None:
-        """① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진) ② 무료 사진 소스 전부 ③ 사진 보관함 ④ 질감 배경"""
+    def _source_image(self, post: Post, q: Quote) -> ImageAsset | None:
+        """명언·명대사 게시물: 말한 사람·작품에 맞는 사진.
+        ① assets/mindset/sources/<작품명 또는 인물명>/ 에 직접 넣은 이미지 (공식 스틸 등, 게시 책임은 작업자)
+        ② 실존 인물: 위키백과 대표 사진 → Commons 검색 (퍼블릭 도메인·CC 라이선스만, 출처 자동 표기)
+        ③ 영화·드라마·만화: 스틸컷은 저작권 때문에 받지 않고, 작품에 맞는 장면을 무료 스톡에서 (_hunt)"""
         seed = post.id + post.headline
-        local = pick_from_pool(POOL / post.category, seed) or pick_from_pool(POOL, seed)
+        local = pick_from_pool(SOURCES_DIR / q.folder, seed)
+        if local:
+            local.author = local.author or "작업자 제공"
+            return local
+        if self.sample or q.is_line:
+            return None
+        cands: list[ImageAsset] = []
+        if q.wiki:
+            try:
+                got = wikimedia.entity_image(q.wiki)
+                if got:
+                    cands.append(got)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"인물 사진 검색 건너뜀: {e}")
+        for query in (x.strip() for x in q.photo.split("|") if x.strip()):
+            try:
+                cands += wikimedia.search(query, limit=3)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"사진 검색 건너뜀: {e}")
+                break
+        for cand in cands:
+            try:
+                got = download(cand, self.dir / "images", post.id)
+            except Exception as e:  # noqa: BLE001
+                self.log(f"다운로드 실패: {str(e)[:80]}")
+                continue
+            got.query = got.query or q.by
+            return got
+        return None
+
+    def _attach_cover(self, post: Post) -> None:
+        """명언형: 출처에 맞는 사진 먼저 (_source_image).
+        그 외: ① assets/mindset/<type>/ 또는 assets/mindset/ (직접 넣은 사진) ② 무료 사진 소스 전부 ③ 사진 보관함 ④ 질감 배경"""
+        seed = post.id + post.headline
+        q = BY_TEXT.get(str((post.extra or {}).get("quote_ref", "")))
+        if q:
+            got = self._source_image(post, q)
+            if got:
+                post.image = got
+                post.extra["source_photo"] = True     # 인물·작품 사진: 얼굴이 가리지 않게 문장을 아래쪽에
+                return
+            if q.scene:
+                post.image_query = q.scene      # 작품·인물에 맞는 장면 (예: 록키 → 복싱 링)
+        local = None if q else pick_from_pool(POOL / post.category, seed) or pick_from_pool(POOL, seed)
         if local:
             post.image = local
             return
